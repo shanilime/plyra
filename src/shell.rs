@@ -267,7 +267,15 @@ impl Render for Shell {
                             .font_weight(FontWeight::MEDIUM)
                             .child(self.page.title()),
                     )
-                    .child(div().flex_1().min_h_0().flex().flex_col().p_3().child(content))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .flex()
+                            .flex_col()
+                            .p_3()
+                            .child(content),
+                    )
                     .child(
                         div()
                             .h(px(28.))
