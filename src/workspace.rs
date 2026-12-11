@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use gpui_kit::component::{
-    ActiveTheme,
+    ActiveTheme, Icon, IconName,
     button::{Button, ButtonVariants},
 };
 use gpui_kit::prelude::FluentBuilder;
@@ -53,12 +53,36 @@ fn promotion_choice(to: Square, square: Square) -> Option<Role> {
         .copied()
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ToolPanel {
+    Analysis,
+    Annotate,
+    Info,
+}
+
+#[derive(Clone)]
+struct BoardSplit;
+
+#[derive(Clone)]
+struct ToolsSplit;
+
+struct ResizePreview;
+
+impl Render for ResizePreview {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size(px(0.))
+    }
+}
+
 pub(crate) struct Workspace {
     flipped: bool,
     game: Game,
     selected: Option<Square>,
     pending_promotion: Option<(Square, Square)>,
     notation_scroll: ScrollHandle,
+    tool_panel: ToolPanel,
+    board_split: f32,
+    tools_split: f32,
 }
 
 impl Workspace {
@@ -85,7 +109,26 @@ impl Workspace {
             selected: None,
             pending_promotion: None,
             notation_scroll: ScrollHandle::new(),
+            tool_panel: ToolPanel::Analysis,
+            board_split: 0.53,
+            tools_split: 0.5,
         }
+    }
+
+    pub(crate) fn select_tool(&mut self, panel: ToolPanel) {
+        self.tool_panel = panel;
+    }
+
+    pub(crate) fn resize_board_split(&mut self, fraction: f32) {
+        self.board_split = fraction.clamp(0.35, 0.68);
+    }
+
+    pub(crate) fn resize_tools_split(&mut self, fraction: f32) {
+        self.tools_split = fraction.clamp(0.25, 0.65);
+    }
+
+    pub(crate) fn annotate_move(&mut self, nag: Option<u8>) {
+        self.game.set_move_annotation(nag);
     }
 
     pub(crate) fn click_square(&mut self, square: Square) {
@@ -322,42 +365,129 @@ impl Workspace {
         board
     }
 
-    fn panel(title: &'static str, message: &'static str, cx: &Context<Shell>) -> Div {
+    fn tools(&self, cx: &Context<Shell>) -> Div {
         let colors = Palette::new(cx.theme().is_dark());
-        let header = div()
+        let mut tabs = div()
+            .flex()
             .h(px(36.))
             .flex_shrink_0()
-            .flex()
-            .items_center()
-            .px_3()
-            .bg(colors.raised)
             .border_b_1()
-            .border_color(colors.border)
-            .font_weight(FontWeight::MEDIUM)
-            .text_sm()
-            .child(title);
-        let empty = div()
-            .flex_1()
-            .flex()
-            .items_center()
-            .justify_center()
-            .p_3()
-            .text_sm()
-            .text_color(colors.muted)
-            .child(message);
-
-        div()
+            .border_color(colors.border);
+        for (panel, id, label, icon) in [
+            (ToolPanel::Analysis, "tool-analysis", "Analysis", IconName::Search),
+            (ToolPanel::Annotate, "tool-annotate", "Annotate", IconName::File),
+            (ToolPanel::Info, "tool-info", "Info", IconName::Info),
+        ] {
+            let active = self.tool_panel == panel;
+            tabs = tabs.child(
+                div()
+                    .id(id)
+                    .flex_1()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap_1()
+                    .text_sm()
+                    .border_b_2()
+                    .border_color(if active { colors.accent } else { colors.panel })
+                    .text_color(if active { colors.text } else { colors.muted })
+                    .cursor_pointer()
+                    .hover(|style| style.bg(colors.raised))
+                    .on_click(cx.listener(move |shell, _, _, cx| {
+                        shell.select_tool(panel, cx);
+                    }))
+                    .child(Icon::new(icon))
+                    .child(label),
+            );
+        }
+        let mut body = div()
+            .id("tool-body")
             .flex_1()
             .min_h_0()
+            .overflow_y_scroll()
+            .p_3()
             .flex()
             .flex_col()
+            .gap_2();
+        match self.tool_panel {
+            ToolPanel::Analysis => {
+                body = body
+                    .child(div().text_sm().font_weight(FontWeight::MEDIUM).child("Engines"))
+                    .child(
+                        div()
+                            .flex_1()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_sm()
+                            .text_color(colors.muted)
+                            .child("No engine connected"),
+                    );
+            }
+            ToolPanel::Info => {
+                for name in ["White", "Black", "Event", "Site", "Date", "Round", "Result"] {
+                    body = body.child(
+                        div()
+                            .flex()
+                            .gap_2()
+                            .text_sm()
+                            .child(div().w(px(60.)).text_color(colors.muted).child(name))
+                            .child(self.game.tag(name).to_owned()),
+                    );
+                }
+            }
+            ToolPanel::Annotate => {
+                body = body.child(div().text_sm().child("Move annotation"));
+                let mut buttons = div().flex().flex_wrap().gap_1();
+                for (id, label, nag) in [
+                    ("nag-good", "!", Some(1)),
+                    ("nag-mistake", "?", Some(2)),
+                    ("nag-brilliant", "!!", Some(3)),
+                    ("nag-blunder", "??", Some(4)),
+                    ("nag-interesting", "!?", Some(5)),
+                    ("nag-dubious", "?!", Some(6)),
+                    ("nag-clear", "Clear", None),
+                ] {
+                    let mut button = div()
+                        .id(id)
+                        .px_3()
+                        .py_1()
+                        .rounded_sm()
+                        .bg(colors.raised)
+                        .text_sm()
+                        .child(label);
+                    if self.game.current() != 0 {
+                        button = button.cursor_pointer().hover(|style| style.bg(colors.selection))
+                            .on_click(cx.listener(move |shell, _, _, cx| {
+                                shell.annotate_move(nag, cx);
+                            }));
+                    } else {
+                        button = button.text_color(colors.muted);
+                    }
+                    buttons = buttons.child(button);
+                }
+                body = body.child(buttons);
+                if self.game.current() == 0 {
+                    body = body.child(div().text_sm().text_color(colors.muted).child("Select a move first"));
+                }
+                let comment = self.game.comment();
+                if !comment.is_empty() {
+                    body = body.child(div().text_sm().child(comment));
+                }
+            }
+        }
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .min_h_0()
             .bg(colors.panel)
             .border_1()
             .border_color(colors.border)
-            .rounded_md()
+            .rounded_sm()
             .overflow_hidden()
-            .child(header)
-            .child(empty)
+            .child(tabs)
+            .child(body)
     }
 
     fn move_column(&self, parent: NodeId, active: NodeId, cx: &Context<Shell>) -> Div {
@@ -626,8 +756,8 @@ impl Workspace {
         let viewport = window.viewport_size();
         // Use the available content width, not the entire window, to split the workspace.
         let content_width = viewport.width - px(RAIL_WIDTH + WORKSPACE_PADDING * 2. + PANEL_GAP);
-        let panel_width = (content_width * 0.46).max(px(264.));
-        let board_width = content_width - panel_width;
+        let board_width = (content_width * self.board_split).min(content_width - px(264.));
+        let panel_width = content_width - board_width;
         let board_height = viewport.height
             - px(TAB_HEIGHT + FOOTER_HEIGHT + WORKSPACE_PADDING * 2. + 36. + 28. + 16.);
         let side = board_width.min(board_height).max(px(0.));
@@ -698,7 +828,8 @@ impl Workspace {
 
         // Keep board controls and status next to the board at every window size.
         let board_column = div()
-            .flex_1()
+            .w(board_width)
+            .flex_shrink_0()
             .min_w_0()
             .flex()
             .items_center()
@@ -734,21 +865,56 @@ impl Workspace {
                     ),
             );
 
+        let panel_height = viewport.height
+            - px(TAB_HEIGHT + FOOTER_HEIGHT + WORKSPACE_PADDING * 2. + PANEL_GAP);
+        let tools_height = panel_height * self.tools_split;
         let panels = div()
             .w(panel_width)
             .flex_shrink_0()
+            .min_h_0()
             .flex()
             .flex_col()
-            .gap_2()
-            .child(Self::panel("Engine analysis", "No engine connected", cx))
-            .child(self.notation(cx));
+            .child(
+                div()
+                    .h(tools_height)
+                    .flex_shrink_0()
+                    .child(self.tools(cx)),
+            )
+            .child(
+                div()
+                    .id("tools-divider")
+                    .h(px(PANEL_GAP))
+                    .flex_shrink_0()
+                    .cursor_row_resize()
+                    .hover(|style| style.bg(colors.accent))
+                    .on_drag(ToolsSplit, |_, _, _, cx| cx.new(|_| ResizePreview)),
+            )
+            .child(self.notation(cx))
+            .on_drag_move(cx.listener(|shell, e: &DragMoveEvent<ToolsSplit>, _, cx| {
+                let fraction = f32::from(e.event.position.y - e.bounds.top())
+                    / f32::from(e.bounds.size.height).max(1.);
+                shell.resize_tools_split(fraction, cx);
+            }));
 
         div()
             .size_full()
             .flex()
-            .gap(px(PANEL_GAP))
             .child(board_column)
+            .child(
+                div()
+                    .id("board-divider")
+                    .w(px(PANEL_GAP))
+                    .flex_shrink_0()
+                    .cursor_col_resize()
+                    .hover(|style| style.bg(colors.accent))
+                    .on_drag(BoardSplit, |_, _, _, cx| cx.new(|_| ResizePreview)),
+            )
             .child(panels)
+            .on_drag_move(cx.listener(|shell, e: &DragMoveEvent<BoardSplit>, _, cx| {
+                let fraction = f32::from(e.event.position.x - e.bounds.left())
+                    / (f32::from(e.bounds.size.width) - PANEL_GAP).max(1.);
+                shell.resize_board_split(fraction, cx);
+            }))
     }
 }
 

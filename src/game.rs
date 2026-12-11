@@ -265,6 +265,21 @@ impl Game {
             .join("\n")
     }
 
+    pub(crate) fn tag(&self, name: &str) -> &str {
+        self.tags.get(name).map_or("?", String::as_str)
+    }
+
+    pub(crate) fn set_move_annotation(&mut self, nag: Option<u8>) {
+        if self.current == 0 {
+            return;
+        }
+        let annotations = &mut self.nodes[self.current].annotations;
+        annotations.retain(|entry| !matches!(entry, Annotation::Nag(1..=6)));
+        if let Some(nag @ 1..=6) = nag {
+            annotations.push(Annotation::Nag(nag));
+        }
+    }
+
     pub(crate) fn move_glyphs(&self, id: NodeId) -> String {
         let mut glyphs = String::new();
         for annotation in &self.nodes[id].annotations {

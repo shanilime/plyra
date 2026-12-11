@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use gpui_kit::component::{
-    ActiveTheme, Theme, ThemeMode,
+    ActiveTheme, Icon, IconName, Theme, ThemeMode,
     button::{Button, ButtonVariants},
 };
 use gpui_kit::*;
@@ -9,7 +9,7 @@ use gpui_kit::*;
 use crate::{
     game::{Game, NodeId},
     palette::{FOOTER_HEIGHT, Palette, RAIL_WIDTH, TAB_HEIGHT, WORKSPACE_PADDING},
-    workspace::Workspace,
+    workspace::{ToolPanel, Workspace},
 };
 use shakmaty::Square;
 
@@ -21,8 +21,6 @@ enum Page {
 }
 
 impl Page {
-    const ALL: [Self; 3] = [Self::Home, Self::Analysis, Self::Settings];
-
     fn title(self) -> &'static str {
         match self {
             Self::Home => "Home",
@@ -129,6 +127,26 @@ impl Shell {
             focus,
             message: "Local workspace",
         }
+    }
+
+    pub(crate) fn select_tool(&mut self, panel: ToolPanel, cx: &mut Context<Self>) {
+        self.analysis.current_mut().select_tool(panel);
+        cx.notify();
+    }
+
+    pub(crate) fn resize_board_split(&mut self, fraction: f32, cx: &mut Context<Self>) {
+        self.analysis.current_mut().resize_board_split(fraction);
+        cx.notify();
+    }
+
+    pub(crate) fn resize_tools_split(&mut self, fraction: f32, cx: &mut Context<Self>) {
+        self.analysis.current_mut().resize_tools_split(fraction);
+        cx.notify();
+    }
+
+    pub(crate) fn annotate_move(&mut self, nag: Option<u8>, cx: &mut Context<Self>) {
+        self.analysis.current_mut().annotate_move(nag);
+        cx.notify();
     }
 
     pub(crate) fn flip_board(&mut self, cx: &mut Context<Self>) {
@@ -284,6 +302,8 @@ impl Shell {
                             shell.analysis.select(id);
                             cx.notify();
                         }))
+                        .gap_2()
+                        .child(Icon::new(IconName::LayoutDashboard))
                         .child(name),
                 )
                 .child(
@@ -326,7 +346,7 @@ impl Shell {
                 .on_click(cx.listener(|shell, _, _, cx| {
                     shell.new_analysis(cx);
                 }))
-                .child("+"),
+                .child(Icon::new(IconName::Plus)),
         )
     }
 
@@ -339,60 +359,37 @@ impl Shell {
 
     fn sidebar(&self, cx: &Context<Self>) -> Div {
         let colors = Palette::new(cx.theme().is_dark());
+        let link = |page: Page, icon: IconName| {
+            let active = self.page == page;
+            div()
+                .id(page.id())
+                .size(px(RAIL_WIDTH))
+                .flex()
+                .items_center()
+                .justify_center()
+                .border_l_2()
+                .border_r_2()
+                .border_color(if active { colors.accent } else { colors.panel })
+                .text_color(if active { colors.text } else { colors.muted })
+                .cursor_pointer()
+                .hover(|style| style.bg(colors.raised))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    this.navigate(page, cx);
+                }))
+                .child(Icon::new(icon).with_size(px(24.)))
+        };
         div()
             .flex()
             .flex_col()
             .w(px(RAIL_WIDTH))
             .flex_shrink_0()
-            .gap_1()
             .bg(colors.panel)
             .border_r_1()
             .border_color(colors.border)
-            .child(
-                div()
-                    .h(px(TAB_HEIGHT))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .font_weight(FontWeight::BOLD)
-                    .text_lg()
-                    .text_color(colors.accent)
-                    .child("Plyra"),
-            )
-            .children(Page::ALL.map(|page| {
-                let active = self.page == page;
-                let label = div()
-                    .id(page.id())
-                    .h(px(48.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_xs()
-                    .font_weight(FontWeight::MEDIUM)
-                    .cursor_pointer()
-                    .hover(|style| style.bg(colors.raised))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.navigate(page, cx);
-                    }));
-                if active {
-                    label
-                        .bg(colors.selection)
-                        .text_color(colors.accent)
-                        .border_l_2()
-                        .border_color(colors.accent)
-                        .child(page.title())
-                } else {
-                    label.text_color(colors.muted).child(page.title())
-                }
-            }))
+            .child(link(Page::Analysis, IconName::LayoutDashboard))
+            .child(link(Page::Home, IconName::FolderOpen))
             .child(div().flex_1())
-            .child(
-                div()
-                    .p_2()
-                    .text_xs()
-                    .text_color(colors.muted)
-                    .child(env!("CARGO_PKG_VERSION")),
-            )
+            .child(link(Page::Settings, IconName::Settings))
     }
 
     fn home(cx: &Context<Self>) -> Div {
