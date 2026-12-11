@@ -326,9 +326,13 @@ impl Workspace {
         let theme = cx.theme();
         let mut column = div().flex_1().min_w_0().flex().flex_col().gap_1();
         // Keep the active continuation at the top; other children remain selectable.
-        for id in std::iter::once(active)
-            .chain(self.game.children(parent).iter().copied().filter(|&id| id != active))
-        {
+        for id in std::iter::once(active).chain(
+            self.game
+                .children(parent)
+                .iter()
+                .copied()
+                .filter(|&id| id != active),
+        ) {
             let san = self.game.san(id).expect("non-root move").to_string();
             let mut chip = div()
                 .id(ElementId::named_usize("notation-move", id))
@@ -354,7 +358,11 @@ impl Workspace {
                     .text_color(theme.muted_foreground)
                     .hover(|style| style.bg(theme.border));
             }
-            let label = if id == active { san } else { format!("↳ {san}") };
+            let label = if id == active {
+                san
+            } else {
+                format!("↳ {san}")
+            };
             column = column.child(chip.child(label));
         }
         column
@@ -404,13 +412,13 @@ impl Workspace {
             if turn.is_multiple_of(2) {
                 row = row.bg(theme.muted);
             }
-            row = row
-                .child(self.move_column(parent, pair[0], cx))
-                .child(if let Some(&black) = pair.get(1) {
+            row = row.child(self.move_column(parent, pair[0], cx)).child(
+                if let Some(&black) = pair.get(1) {
                     self.move_column(pair[0], black, cx)
                 } else {
                     div().flex_1().min_w_0()
-                });
+                },
+            );
             moves = moves.child(row);
         }
 
@@ -601,11 +609,12 @@ impl Workspace {
             panels = panels.child(Self::promotion_panel(position.turn(), cx));
         }
         let panels = panels.child(self.notation(cx)).child(
-            div().h(px(124.)).flex_shrink_0().flex().flex_col().child(Self::panel(
-                "Engine analysis",
-                "No engine connected",
-                cx,
-            )),
+            div()
+                .h(px(124.))
+                .flex_shrink_0()
+                .flex()
+                .flex_col()
+                .child(Self::panel("Engine analysis", "No engine connected", cx)),
         );
 
         div()
