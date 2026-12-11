@@ -2,6 +2,7 @@
 
 mod app_assets;
 mod game;
+mod palette;
 mod shell;
 mod workspace;
 

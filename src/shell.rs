@@ -6,7 +6,11 @@ use gpui_kit::component::{
 };
 use gpui_kit::*;
 
-use crate::{game::NodeId, workspace::Workspace};
+use crate::{
+    game::NodeId,
+    palette::{FOOTER_HEIGHT, Palette, RAIL_WIDTH, TAB_HEIGHT, WORKSPACE_PADDING},
+    workspace::Workspace,
+};
 use shakmaty::{Role, Square};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -87,53 +91,60 @@ impl Shell {
     }
 
     fn sidebar(&self, cx: &Context<Self>) -> Div {
-        let theme = cx.theme();
+        let colors = Palette::new(cx.theme().is_dark());
         div()
             .flex()
             .flex_col()
-            .w(px(144.))
+            .w(px(RAIL_WIDTH))
             .flex_shrink_0()
-            .p_3()
-            .gap_2()
-            .bg(theme.sidebar)
-            .text_color(theme.sidebar_foreground)
+            .gap_1()
+            .bg(colors.panel)
             .border_r_1()
-            .border_color(theme.border)
+            .border_color(colors.border)
             .child(
                 div()
-                    .pb_4()
-                    .text_xl()
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .h(px(TAB_HEIGHT))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .font_weight(FontWeight::BOLD)
+                    .text_lg()
+                    .text_color(colors.accent)
                     .child("Plyra"),
             )
-            .child(
-                div()
-                    .px_2()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child("WORKSPACE"),
-            )
             .children(Page::ALL.map(|page| {
-                let button = Button::new(page.id())
-                    .w_full()
-                    .label(page.title())
+                let active = self.page == page;
+                let label = div()
+                    .id(page.id())
+                    .h(px(48.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .cursor_pointer()
+                    .hover(|style| style.bg(colors.raised))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.navigate(page, cx);
                     }));
-
-                if self.page == page {
-                    button.secondary()
+                if active {
+                    label
+                        .bg(colors.selection)
+                        .text_color(colors.accent)
+                        .border_l_2()
+                        .border_color(colors.accent)
+                        .child(page.title())
                 } else {
-                    button.ghost()
+                    label.text_color(colors.muted).child(page.title())
                 }
             }))
             .child(div().flex_1())
             .child(
                 div()
-                    .px_2()
+                    .p_2()
                     .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child(concat!("Plyra ", env!("CARGO_PKG_VERSION"))),
+                    .text_color(colors.muted)
+                    .child(env!("CARGO_PKG_VERSION")),
             )
     }
 
@@ -258,10 +269,7 @@ impl Shell {
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let background = cx.theme().background;
-        let foreground = cx.theme().foreground;
-        let border = cx.theme().border;
-        let muted = cx.theme().muted_foreground;
+        let colors = Palette::new(cx.theme().is_dark());
 
         let content = match self.page {
             Page::Home => Self::home(cx),
@@ -272,8 +280,8 @@ impl Render for Shell {
         div()
             .size_full()
             .flex()
-            .bg(background)
-            .text_color(foreground)
+            .bg(colors.background)
+            .text_color(colors.text)
             .child(self.sidebar(cx))
             .child(
                 div()
@@ -285,13 +293,28 @@ impl Render for Shell {
                         div()
                             .flex()
                             .items_center()
-                            .h(px(48.))
+                            .h(px(TAB_HEIGHT))
                             .flex_shrink_0()
-                            .px_5()
+                            .bg(colors.panel)
                             .border_b_1()
-                            .border_color(border)
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(self.page.title()),
+                            .border_color(colors.border)
+                            .child(
+                                div()
+                                    .h_full()
+                                    .flex()
+                                    .items_center()
+                                    .px_4()
+                                    .bg(colors.background)
+                                    .border_r_1()
+                                    .border_t_2()
+                                    .border_color(colors.accent)
+                                    .text_sm()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .child(match self.page {
+                                        Page::Analysis => "Analysis Board",
+                                        page => page.title(),
+                                    }),
+                            ),
                     )
                     .child(
                         div()
@@ -299,21 +322,22 @@ impl Render for Shell {
                             .min_h_0()
                             .flex()
                             .flex_col()
-                            .p_3()
+                            .p(px(WORKSPACE_PADDING))
                             .child(content),
                     )
                     .child(
                         div()
-                            .h(px(28.))
+                            .h(px(FOOTER_HEIGHT))
                             .flex_shrink_0()
                             .flex()
                             .items_center()
-                            .px_4()
+                            .px_3()
+                            .bg(colors.panel)
                             .border_t_1()
-                            .border_color(border)
+                            .border_color(colors.border)
                             .text_xs()
-                            .text_color(muted)
-                            .child("Development build"),
+                            .text_color(colors.muted)
+                            .child("Local workspace"),
                     ),
             )
     }

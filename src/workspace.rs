@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use gpui_kit::component::{
-    ActiveTheme, Disableable,
+    ActiveTheme,
     button::{Button, ButtonVariants},
 };
 use gpui_kit::*;
@@ -9,6 +9,7 @@ use shakmaty::{Bitboard, Color, Piece, Position, Role, Square};
 
 use crate::{
     game::{Game, NodeId},
+    palette::{FOOTER_HEIGHT, PANEL_GAP, Palette, RAIL_WIDTH, TAB_HEIGHT, WORKSPACE_PADDING},
     shell::Shell,
 };
 
@@ -132,13 +133,13 @@ impl Workspace {
                 } else if checkers.contains(sq) {
                     rgb(0xd86a61)
                 } else if self.selected == Some(sq) {
-                    rgb(0xe4c75b)
+                    rgb(0x82a8ca)
                 } else if is_last {
-                    rgb(0xb7bd67)
+                    rgb(0x719abd)
                 } else if sq.is_light() {
-                    rgb(0xe0e4dd)
+                    rgb(0xe4e8ec)
                 } else {
-                    rgb(0x779487)
+                    rgb(0x89949f)
                 };
                 let piece = position.board().piece_at(sq);
                 let mut cell = div()
@@ -157,7 +158,7 @@ impl Workspace {
 
                 if let Some(piece) = piece {
                     cell =
-                        cell.child(img(SharedString::from(piece_path(piece))).size(square * 0.88));
+                        cell.child(img(SharedString::from(piece_path(piece))).size(square * 0.94));
                 }
                 if is_target {
                     let marker = if piece.is_some() {
@@ -166,13 +167,13 @@ impl Workspace {
                             .size(square)
                             .rounded_full()
                             .border_4()
-                            .border_color(rgb(0x506a57))
+                            .border_color(rgb(0x4c606e))
                     } else {
                         div()
                             .absolute()
                             .size(square * 0.24)
                             .rounded_full()
-                            .bg(rgb(0x506a57))
+                            .bg(rgb(0x4c606e))
                     };
                     cell = cell.child(marker);
                 }
@@ -198,9 +199,9 @@ impl Workspace {
                 let label_color = if king_in_check || checkers.contains(sq) {
                     rgb(0xffffff)
                 } else if sq.is_light() {
-                    rgb(0x49685b)
+                    rgb(0x566675)
                 } else {
-                    rgb(0xf0f3eb)
+                    rgb(0xf3f5f7)
                 };
                 if col == 0 {
                     cell = cell.child(
@@ -286,16 +287,16 @@ impl Workspace {
     }
 
     fn panel(title: &'static str, message: &'static str, cx: &Context<Shell>) -> Div {
-        let theme = cx.theme();
+        let colors = Palette::new(cx.theme().is_dark());
         let header = div()
             .h(px(36.))
             .flex_shrink_0()
             .flex()
             .items_center()
             .px_3()
-            .bg(theme.muted)
+            .bg(colors.raised)
             .border_b_1()
-            .border_color(theme.border)
+            .border_color(colors.border)
             .font_weight(FontWeight::MEDIUM)
             .text_sm()
             .child(title);
@@ -306,7 +307,7 @@ impl Workspace {
             .justify_center()
             .p_3()
             .text_sm()
-            .text_color(theme.muted_foreground)
+            .text_color(colors.muted)
             .child(message);
 
         div()
@@ -314,8 +315,9 @@ impl Workspace {
             .min_h_0()
             .flex()
             .flex_col()
+            .bg(colors.panel)
             .border_1()
-            .border_color(theme.border)
+            .border_color(colors.border)
             .rounded_md()
             .overflow_hidden()
             .child(header)
@@ -323,7 +325,7 @@ impl Workspace {
     }
 
     fn move_column(&self, parent: NodeId, active: NodeId, cx: &Context<Shell>) -> Div {
-        let theme = cx.theme();
+        let colors = Palette::new(cx.theme().is_dark());
         let mut column = div().flex_1().min_w_0().flex().flex_col().gap_1();
         // Keep the active continuation at the top; other children remain selectable.
         for id in std::iter::once(active).chain(
@@ -346,17 +348,17 @@ impl Workspace {
                 }));
             if id == self.game.current() {
                 chip = chip
-                    .bg(theme.primary)
-                    .text_color(theme.primary_foreground)
+                    .bg(colors.selection)
+                    .text_color(colors.accent)
                     .font_weight(FontWeight::SEMIBOLD);
             } else if id == active {
                 chip = chip
                     .font_weight(FontWeight::MEDIUM)
-                    .hover(|style| style.bg(theme.border));
+                    .hover(|style| style.bg(colors.border));
             } else {
                 chip = chip
-                    .text_color(theme.muted_foreground)
-                    .hover(|style| style.bg(theme.border));
+                    .text_color(colors.muted)
+                    .hover(|style| style.bg(colors.border));
             }
             let label = if id == active {
                 san
@@ -369,7 +371,7 @@ impl Workspace {
     }
 
     fn notation(&self, cx: &Context<Shell>) -> Div {
-        let theme = cx.theme();
+        let colors = Palette::new(cx.theme().is_dark());
         let current = self.game.current();
         let mut moves = div()
             .id("notation-scroll")
@@ -386,7 +388,7 @@ impl Workspace {
                 div()
                     .p_3()
                     .text_sm()
-                    .text_color(theme.muted_foreground)
+                    .text_color(colors.muted)
                     .child("No moves yet"),
             );
         }
@@ -406,11 +408,11 @@ impl Workspace {
                         .flex_shrink_0()
                         .py_1()
                         .text_sm()
-                        .text_color(theme.muted_foreground)
+                        .text_color(colors.muted)
                         .child(format!("{}.", turn + 1)),
                 );
             if turn.is_multiple_of(2) {
-                row = row.bg(theme.muted);
+                row = row.bg(colors.raised);
             }
             row = row.child(self.move_column(parent, pair[0], cx)).child(
                 if let Some(&black) = pair.get(1) {
@@ -423,12 +425,12 @@ impl Workspace {
         }
 
         let controls = [
-            ("game-start", "⏮", Some(0).filter(|&id| id != current)),
+            ("game-start", "«", Some(0).filter(|&id| id != current)),
             ("game-previous", "‹", self.game.previous()),
             ("game-next", "›", self.game.next()),
             (
                 "game-end",
-                "⏭",
+                "»",
                 Some(self.game.end()).filter(|&id| id != current),
             ),
         ];
@@ -437,8 +439,9 @@ impl Workspace {
             .min_h_0()
             .flex()
             .flex_col()
+            .bg(colors.panel)
             .border_1()
-            .border_color(theme.border)
+            .border_color(colors.border)
             .rounded_md()
             .overflow_hidden()
             .child(
@@ -448,9 +451,9 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .px_3()
-                    .bg(theme.muted)
+                    .bg(colors.raised)
                     .border_b_1()
-                    .border_color(theme.border)
+                    .border_color(colors.border)
                     .text_sm()
                     .font_weight(FontWeight::MEDIUM)
                     .child("Game notation"),
@@ -463,9 +466,9 @@ impl Workspace {
                     .py_1()
                     .gap_1()
                     .border_b_1()
-                    .border_color(theme.border)
+                    .border_color(colors.border)
                     .text_xs()
-                    .text_color(theme.muted_foreground)
+                    .text_color(colors.muted)
                     .child(div().w(px(32.)).flex_shrink_0().child("#"))
                     .child(div().flex_1().child("White"))
                     .child(div().flex_1().child("Black")),
@@ -479,38 +482,46 @@ impl Workspace {
                     .gap_1()
                     .p_1()
                     .border_t_1()
-                    .border_color(theme.border)
+                    .border_color(colors.border)
                     .children(controls.map(|(key, label, target)| {
-                        Button::new(key)
-                            .ghost()
-                            .label(label)
-                            .disabled(target.is_none())
-                            .on_click(cx.listener(move |shell, _, _, cx| {
-                                if let Some(id) = target {
+                        let button = div()
+                            .id(key)
+                            .flex_1()
+                            .h(px(32.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_sm()
+                            .bg(colors.raised)
+                            .border_1()
+                            .border_color(colors.border)
+                            .text_lg()
+                            .child(label);
+                        if let Some(id) = target {
+                            button
+                                .cursor_pointer()
+                                .text_color(colors.text)
+                                .hover(|style| style.bg(colors.selection))
+                                .on_click(cx.listener(move |shell, _, _, cx| {
                                     shell.go_to_move(id, cx);
-                                }
-                            }))
+                                }))
+                        } else {
+                            button.text_color(colors.muted)
+                        }
                     })),
             )
     }
 
     pub(crate) fn render(&self, window: &Window, cx: &Context<Shell>) -> Div {
-        let theme = cx.theme();
+        let colors = Palette::new(cx.theme().is_dark());
         let viewport = window.viewport_size();
-        // Sidebar, analysis panels, workspace padding and column gap.
-        let panel_width = (viewport.width * 0.34).max(px(264.)).min(px(440.));
-        let available_width = viewport.width - px(144. + 24. + 12.) - panel_width;
-        // Shell header/footer, workspace padding, toolbar, two gaps and status.
-        let available_height = viewport.height - px(48. + 28. + 24. + 36. + 16. + 20.);
-        // Leave four pixels of breathing room on every side of the board.
-        let available_width = available_width - px(8.);
-        let available_height = available_height - px(8.);
-        let side = if available_width < available_height {
-            available_width
-        } else {
-            available_height
-        };
-        let side = side.max(px(0.));
+        // Use the available content width, not the entire window, to split the workspace.
+        let content_width = viewport.width - px(RAIL_WIDTH + WORKSPACE_PADDING * 2. + PANEL_GAP);
+        let panel_width = (content_width * 0.46).max(px(264.));
+        let board_width = content_width - panel_width;
+        let board_height = viewport.height
+            - px(TAB_HEIGHT + FOOTER_HEIGHT + WORKSPACE_PADDING * 2. + 36. + 28. + 16.);
+        let side = board_width.min(board_height).max(px(0.));
         let position = self.game.position();
         let checkmate = position.is_checkmate();
         let in_check = position.is_check();
@@ -530,16 +541,17 @@ impl Workspace {
             status
         };
         let status_color = if in_check {
-            if theme.is_dark() {
+            if cx.theme().is_dark() {
                 rgb(0xff9a91).into()
             } else {
                 rgb(0xa32d36).into()
             }
         } else {
-            theme.muted_foreground
+            colors.muted
         };
 
         let toolbar = div()
+            .w_full()
             .flex()
             .items_center()
             .justify_between()
@@ -548,7 +560,7 @@ impl Workspace {
             .child(
                 div()
                     .text_sm()
-                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(colors.muted)
                     .child("Standard chess"),
             )
             .child(
@@ -573,31 +585,37 @@ impl Workspace {
                     ),
             );
 
-        let board_area = div()
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .items_center()
-            .justify_center()
-            .overflow_hidden()
-            .child(self.board(side, checkmate, cx));
-
-        let board_column = div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .child(toolbar)
-            .child(board_area)
-            .child(
-                div()
-                    .h(px(20.))
-                    .flex_shrink_0()
-                    .text_sm()
-                    .text_color(status_color)
-                    .child(status),
-            );
+        // Keep board controls and status next to the board at every window size.
+        let board_column = div().flex_1().min_w_0().flex().items_center().justify_center().child(
+            div()
+                .w(side)
+                .flex()
+                .flex_col()
+                .gap_2()
+                .child(toolbar)
+                .child(self.board(side, checkmate, cx))
+                .child(
+                    div()
+                        .h(px(28.))
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .text_sm()
+                        .text_color(status_color)
+                        .child(
+                            div()
+                                .size(px(12.))
+                                .rounded_sm()
+                                .border_1()
+                                .border_color(colors.muted)
+                                .bg(match position.turn() {
+                                    Color::White => rgb(0xf1f1f1),
+                                    Color::Black => rgb(0x333333),
+                                }),
+                        )
+                        .child(status),
+                ),
+        );
 
         let mut panels = div()
             .w(panel_width)
@@ -608,19 +626,14 @@ impl Workspace {
         if self.pending_promotion.is_some() {
             panels = panels.child(Self::promotion_panel(position.turn(), cx));
         }
-        let panels = panels.child(self.notation(cx)).child(
-            div()
-                .h(px(124.))
-                .flex_shrink_0()
-                .flex()
-                .flex_col()
-                .child(Self::panel("Engine analysis", "No engine connected", cx)),
-        );
+        let panels = panels
+            .child(Self::panel("Engine analysis", "No engine connected", cx))
+            .child(self.notation(cx));
 
         div()
             .size_full()
             .flex()
-            .gap_3()
+            .gap(px(PANEL_GAP))
             .child(board_column)
             .child(panels)
     }
