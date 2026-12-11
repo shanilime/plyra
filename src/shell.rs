@@ -6,6 +6,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::*;
 
+use crate::workspace::Workspace;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
     Home,
@@ -35,11 +37,20 @@ impl Page {
 
 pub struct Shell {
     page: Page,
+    workspace: Workspace,
 }
 
 impl Shell {
     pub fn new() -> Self {
-        Self { page: Page::Home }
+        Self {
+            page: Page::Analysis,
+            workspace: Workspace::new(),
+        }
+    }
+
+    pub(crate) fn flip_board(&mut self, cx: &mut Context<Self>) {
+        self.workspace.flip();
+        cx.notify();
     }
 
     fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
@@ -54,9 +65,9 @@ impl Shell {
         div()
             .flex()
             .flex_col()
-            .w(px(208.))
+            .w(px(144.))
             .flex_shrink_0()
-            .p_4()
+            .p_3()
             .gap_2()
             .bg(theme.sidebar)
             .text_color(theme.sidebar_foreground)
@@ -158,28 +169,6 @@ impl Shell {
             )
     }
 
-    fn analysis(cx: &Context<Self>) -> Div {
-        div()
-            .flex_1()
-            .flex()
-            .flex_col()
-            .items_center()
-            .justify_center()
-            .gap_2()
-            .child(
-                div()
-                    .text_xl()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child("Analysis workspace"),
-            )
-            .child(
-                div()
-                    .text_sm()
-                    .text_color(cx.theme().muted_foreground)
-                    .child("The chess board and engine integration are not implemented yet."),
-            )
-    }
-
     fn settings(cx: &Context<Self>) -> Div {
         let dark = cx.theme().is_dark();
         let muted = cx.theme().muted_foreground;
@@ -242,11 +231,17 @@ impl Shell {
 }
 
 impl Render for Shell {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let background = cx.theme().background;
         let foreground = cx.theme().foreground;
         let border = cx.theme().border;
         let muted = cx.theme().muted_foreground;
+
+        let content = match self.page {
+            Page::Home => Self::home(cx),
+            Page::Analysis => self.workspace.render(window, cx),
+            Page::Settings => Self::settings(cx),
+        };
 
         div()
             .size_full()
@@ -272,19 +267,7 @@ impl Render for Shell {
                             .font_weight(FontWeight::MEDIUM)
                             .child(self.page.title()),
                     )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_h_0()
-                            .flex()
-                            .flex_col()
-                            .p_6()
-                            .child(match self.page {
-                                Page::Home => Self::home(cx),
-                                Page::Analysis => Self::analysis(cx),
-                                Page::Settings => Self::settings(cx),
-                            }),
-                    )
+                    .child(div().flex_1().min_h_0().flex().flex_col().p_3().child(content))
                     .child(
                         div()
                             .h(px(28.))

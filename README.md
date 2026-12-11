@@ -9,8 +9,9 @@ software, combining analysis, databases, training and engine competitions.
 
 ## Status
 
-Early development (0.0.1). The native application shell has Home, Analysis
-and Settings views. Chess functionality is not implemented yet.
+Early development (0.0.1). The native application opens in a dark analysis workspace with a static
+starting-position board preview and game and engine panels. Legal moves and
+engine integration are not implemented yet.
 
 ## Development
 
@@ -37,6 +38,7 @@ verify the resulting build before committing dependency upgrades.
 
 The window should support navigation between Home, Analysis and Settings.
 Use Settings to switch between light and dark themes for the current session.
+Use Flip board to reverse the board preview orientation.
 
 Checks:
 
