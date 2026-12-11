@@ -36,7 +36,12 @@ impl Game {
         self.find_move(from, to, Some(Role::Queen)).is_some()
     }
 
-    fn find_move(&self, from: Square, to: Square, promotion: Option<Role>) -> Option<shakmaty::Move> {
+    fn find_move(
+        &self,
+        from: Square,
+        to: Square,
+        promotion: Option<Role>,
+    ) -> Option<shakmaty::Move> {
         let input = UciMove::Normal {
             from,
             to,
