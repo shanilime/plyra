@@ -7,7 +7,7 @@ use gpui_kit::component::{
 use gpui_kit::*;
 
 use crate::{
-    game::NodeId,
+    game::{Game, NodeId},
     palette::{FOOTER_HEIGHT, Palette, RAIL_WIDTH, TAB_HEIGHT, WORKSPACE_PADDING},
     workspace::Workspace,
 };
@@ -170,6 +170,37 @@ impl Shell {
             None => "Clipboard does not contain text",
         };
         cx.notify();
+    }
+
+    pub(crate) fn copy_pgn(&mut self, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(ClipboardItem::new_string(self.analysis.current().pgn()));
+        self.message = "PGN copied to clipboard";
+        cx.notify();
+    }
+
+    pub(crate) fn paste_pgn(&mut self, cx: &mut Context<Self>) {
+        let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
+            self.message = "Clipboard does not contain text";
+            cx.notify();
+            return;
+        };
+        self.message = "Importing PGN";
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = cx.background_spawn(async move { Game::from_pgn(&text) }).await;
+            let _ = this.update(cx, |shell, cx| {
+                shell.message = match result {
+                    Ok(game) => {
+                        shell.analysis.open_workspace(Workspace::with_game(game));
+                        shell.page = Page::Analysis;
+                        "PGN opened in a new tab"
+                    }
+                    Err(error) => error,
+                };
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn handle_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {

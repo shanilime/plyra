@@ -73,7 +73,11 @@ impl Workspace {
         self.game.fen()
     }
 
-    fn with_game(game: Game) -> Self {
+    pub(crate) fn pgn(&self) -> String {
+        self.game.to_pgn()
+    }
+
+    pub(crate) fn with_game(game: Game) -> Self {
         Self {
             flipped: false,
             game,
@@ -135,7 +139,7 @@ impl Workspace {
     }
 
     pub(crate) fn has_moves(&self) -> bool {
-        !self.game.children(0).is_empty()
+        self.game.has_content()
     }
 
     pub(crate) fn history_key(&mut self, key: &str) -> bool {
@@ -366,7 +370,8 @@ impl Workspace {
                 .copied()
                 .filter(|&id| id != active),
         ) {
-            let san = self.game.san(id).expect("non-root move").to_string();
+            let mut san = self.game.san(id).expect("non-root move").to_string();
+            san.push_str(&self.game.move_glyphs(id));
             let mut chip = div()
                 .id(ElementId::named_usize("notation-move", id))
                 .px_2()
@@ -469,6 +474,7 @@ impl Workspace {
             moves = moves.child(row);
         }
 
+        let comment = self.game.comment();
         let controls = [
             ("game-start", "«", Some(0).filter(|&id| id != current)),
             ("game-previous", "‹", self.game.previous()),
@@ -524,6 +530,31 @@ impl Workspace {
                 div()
                     .flex()
                     .flex_shrink_0()
+                    .gap_1()
+                    .px_2()
+                    .border_b_1()
+                    .border_color(colors.border)
+                    .child(
+                        Button::new("copy-pgn")
+                            .ghost()
+                            .label("Copy PGN")
+                            .on_click(cx.listener(|shell, _, _, cx| {
+                                shell.copy_pgn(cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("paste-pgn")
+                            .ghost()
+                            .label("Paste PGN")
+                            .on_click(cx.listener(|shell, _, _, cx| {
+                                shell.paste_pgn(cx);
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_shrink_0()
                     .px_2()
                     .py_1()
                     .gap_1()
@@ -536,6 +567,21 @@ impl Workspace {
                     .child(div().flex_1().child("Black")),
             )
             .child(moves)
+            .when(!comment.is_empty(), |panel| {
+                panel.child(
+                    div()
+                        .id("move-comment")
+                        .max_h(px(88.))
+                        .overflow_y_scroll()
+                        .flex_shrink_0()
+                        .p_2()
+                        .border_t_1()
+                        .border_color(colors.border)
+                        .text_sm()
+                        .text_color(colors.muted)
+                        .child(comment),
+                )
+            })
             .child(
                 div()
                     .flex()

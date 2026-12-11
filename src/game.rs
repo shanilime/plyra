@@ -1,9 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+use std::collections::BTreeMap;
+
 use shakmaty::{
-    Bitboard, CastlingMode, Chess, EnPassantMode, Position, Role, Square, fen::Fen, san::SanPlus,
-    uci::UciMove,
+    Bitboard, CastlingMode, Chess, EnPassantMode, Move, Outcome, Position, Role, Square, fen::Fen,
+    san::SanPlus, uci::UciMove,
 };
+
+#[path = "pgn.rs"]
+mod pgn;
+
+enum Annotation {
+    Comment(String),
+    Nag(u8),
+}
 
 /// A stable index into the analysis tree. Index zero is the root.
 pub(crate) type NodeId = usize;
@@ -15,6 +25,8 @@ struct Node {
     preferred: usize,
     played: Option<UciMove>,
     san: Option<SanPlus>,
+    before: Vec<String>,
+    annotations: Vec<Annotation>,
 }
 
 /// A game tree independent of the GUI. A position snapshot makes navigation
@@ -22,6 +34,8 @@ struct Node {
 pub(crate) struct Game {
     nodes: Vec<Node>,
     current: NodeId,
+    tags: BTreeMap<String, String>,
+    imported_result: Option<(NodeId, Outcome)>,
 }
 
 impl Default for Game {
@@ -40,8 +54,12 @@ impl Game {
                 preferred: 0,
                 played: None,
                 san: None,
+                before: Vec::new(),
+                annotations: Vec::new(),
             }],
             current: 0,
+            tags: BTreeMap::new(),
+            imported_result: None,
         }
     }
 
@@ -181,6 +199,12 @@ impl Game {
             return false;
         };
 
+        self.play_move(m);
+        true
+    }
+
+    /// The caller has already checked legality using Shakmaty.
+    fn play_move(&mut self, m: Move) {
         let played = UciMove::from_standard(m);
         let parent = self.current;
         if let Some(index) = self.nodes[parent]
@@ -190,7 +214,7 @@ impl Game {
         {
             self.nodes[parent].preferred = index;
             self.current = self.nodes[parent].children[index];
-            return true;
+            return;
         }
 
         let mut position = self.position().clone();
@@ -203,12 +227,51 @@ impl Game {
             preferred: 0,
             played: Some(played),
             san: Some(san),
+            before: Vec::new(),
+            annotations: Vec::new(),
         });
         let node = &mut self.nodes[parent];
         node.preferred = node.children.len();
         node.children.push(id);
         self.current = id;
-        true
+    }
+
+    pub(crate) fn has_content(&self) -> bool {
+        !self.nodes[0].children.is_empty()
+            || !self.tags.is_empty()
+            || !self.nodes[0].annotations.is_empty()
+            || self.root_position() != &Chess::default()
+    }
+
+    pub(crate) fn comment(&self) -> String {
+        let node = &self.nodes[self.current];
+        node.before
+            .iter()
+            .map(String::as_str)
+            .chain(node.annotations.iter().filter_map(|annotation| match annotation {
+                Annotation::Comment(text) => Some(text.as_str()),
+                Annotation::Nag(_) => None,
+            }))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    pub(crate) fn move_glyphs(&self, id: NodeId) -> String {
+        let mut glyphs = String::new();
+        for annotation in &self.nodes[id].annotations {
+            if let Annotation::Nag(nag) = annotation {
+                glyphs.push_str(match nag {
+                    1 => "!",
+                    2 => "?",
+                    3 => "!!",
+                    4 => "??",
+                    5 => "!?",
+                    6 => "?!",
+                    _ => continue,
+                });
+            }
+        }
+        glyphs
     }
 }
 
