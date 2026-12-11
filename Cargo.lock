@@ -6209,6 +6209,8 @@ dependencies = [
  "arrayvec",
  "bitflags 2.13.2",
  "btoi",
+ "nohash-hasher",
+ "serde",
 ]
 
 [[package]]
