@@ -9,8 +9,8 @@ software, combining analysis, databases, training and engine competitions.
 
 ## Status
 
-Early development (0.0.1). The current native window is a graphics and input
-smoke test, not yet a playable chess application.
+Early development (0.0.1). The native application shell has Home, Analysis
+and Settings views. Chess functionality is not implemented yet.
 
 ## Development
 
@@ -35,8 +35,8 @@ The first build downloads and compiles dependencies and can be lengthy.
 Both Cargo.lock and flake.lock are committed. Update them deliberately and
 verify the resulting build before committing dependency upgrades.
 
-The prototype should display a Plyra window and its Test input button should
-print a message in the terminal.
+The window should support navigation between Home, Analysis and Settings.
+Use Settings to switch between light and dark themes for the current session.
 
 Checks:
 
