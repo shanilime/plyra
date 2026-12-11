@@ -307,18 +307,14 @@ impl Workspace {
             } else {
                 format!("{}...", ply / 2 + 1)
             };
-            let mut row = div()
-                .flex()
-                .items_center()
-                .gap_1()
-                .child(
-                    div()
-                        .w(px(42.))
-                        .flex_shrink_0()
-                        .text_sm()
-                        .text_color(theme.muted_foreground)
-                        .child(number),
-                );
+            let mut row = div().flex().items_center().gap_1().child(
+                div()
+                    .w(px(42.))
+                    .flex_shrink_0()
+                    .text_sm()
+                    .text_color(theme.muted_foreground)
+                    .child(number),
+            );
             let mut choices = div().flex().flex_1().min_w_0().flex_wrap().gap_1();
             for &id in self.game.children(parent) {
                 let san = self.game.san(id).expect("non-root move").to_string();
@@ -353,7 +349,11 @@ impl Workspace {
             ("game-start", "|<", Some(0).filter(|&id| id != current)),
             ("game-previous", "<", self.game.previous()),
             ("game-next", ">", self.game.next()),
-            ("game-end", ">|", Some(self.game.end()).filter(|&id| id != current)),
+            (
+                "game-end",
+                ">|",
+                Some(self.game.end()).filter(|&id| id != current),
+            ),
         ];
         div()
             .flex_1()
@@ -503,9 +503,11 @@ impl Workspace {
         if self.pending_promotion.is_some() {
             panels = panels.child(Self::promotion_panel(cx));
         }
-        let panels = panels
-            .child(self.notation(cx))
-            .child(Self::panel("Engine analysis", "No engine connected", cx));
+        let panels = panels.child(self.notation(cx)).child(Self::panel(
+            "Engine analysis",
+            "No engine connected",
+            cx,
+        ));
 
         div()
             .size_full()
