@@ -5,69 +5,194 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants},
 };
 use gpui_kit::*;
+use shakmaty::{Bitboard, Color, Piece, Position, Role, Square};
 
-use crate::shell::Shell;
+use crate::{game::Game, shell::Shell};
 
-// A static starting-position preview, not a chess rules implementation.
-const START: [[&str; 8]; 8] = [
-    ["bR", "bN", "bB", "bQ", "bK", "bB", "bN", "bR"],
-    ["bP"; 8],
-    [""; 8],
-    [""; 8],
-    [""; 8],
-    [""; 8],
-    ["wP"; 8],
-    ["wR", "wN", "wB", "wQ", "wK", "wB", "wN", "wR"],
-];
+fn piece_path(piece: Piece) -> &'static str {
+    match (piece.color, piece.role) {
+        (Color::White, Role::Pawn) => "pieces/staunty/wP.svg",
+        (Color::White, Role::Knight) => "pieces/staunty/wN.svg",
+        (Color::White, Role::Bishop) => "pieces/staunty/wB.svg",
+        (Color::White, Role::Rook) => "pieces/staunty/wR.svg",
+        (Color::White, Role::Queen) => "pieces/staunty/wQ.svg",
+        (Color::White, Role::King) => "pieces/staunty/wK.svg",
+        (Color::Black, Role::Pawn) => "pieces/staunty/bP.svg",
+        (Color::Black, Role::Knight) => "pieces/staunty/bN.svg",
+        (Color::Black, Role::Bishop) => "pieces/staunty/bB.svg",
+        (Color::Black, Role::Rook) => "pieces/staunty/bR.svg",
+        (Color::Black, Role::Queen) => "pieces/staunty/bQ.svg",
+        (Color::Black, Role::King) => "pieces/staunty/bK.svg",
+    }
+}
+
+fn display_square(row: u32, col: u32, flipped: bool) -> Square {
+    let (rank, file) = if flipped {
+        (row, 7 - col)
+    } else {
+        (7 - row, col)
+    };
+    Square::new(rank * 8 + file)
+}
 
 pub(crate) struct Workspace {
     flipped: bool,
+    game: Game,
+    selected: Option<Square>,
+    pending_promotion: Option<(Square, Square)>,
 }
 
 impl Workspace {
     pub(crate) fn new() -> Self {
-        Self { flipped: false }
+        Self {
+            flipped: false,
+            game: Game::default(),
+            selected: None,
+            pending_promotion: None,
+        }
+    }
+
+    pub(crate) fn click_square(&mut self, square: Square) {
+        if self.pending_promotion.is_some() {
+            return;
+        }
+
+        if self.selected == Some(square) {
+            self.selected = None;
+        } else if self.game.position().us().contains(square) {
+            self.selected = Some(square);
+        } else if let Some(from) = self.selected {
+            if self.game.needs_promotion(from, square) {
+                self.pending_promotion = Some((from, square));
+            } else if self.game.play(from, square, None) {
+                self.selected = None;
+            }
+        }
+    }
+
+    pub(crate) fn promote(&mut self, role: Role) {
+        if let Some((from, to)) = self.pending_promotion
+            && self.game.play(from, to, Some(role))
+        {
+            self.pending_promotion = None;
+            self.selected = None;
+        }
+    }
+
+    pub(crate) fn cancel_promotion(&mut self) {
+        self.pending_promotion = None;
     }
 
     pub(crate) fn flip(&mut self) {
         self.flipped = !self.flipped;
     }
 
-    fn board(&self, side: Pixels) -> Div {
+    fn board(&self, side: Pixels, cx: &Context<Shell>) -> Div {
         let square = side / 8.0;
         let mut board = div().size(side).flex().flex_col().flex_shrink_0();
+        let position = self.game.position();
+        let targets = self
+            .selected
+            .map_or(Bitboard::EMPTY, |from| self.game.legal_targets(from));
 
         for row in 0..8 {
-            let rank = if self.flipped { 7 - row } else { row };
             let mut line = div().flex().h(square).flex_shrink_0();
 
             for col in 0..8 {
-                let file = if self.flipped { 7 - col } else { col };
-                let color = if (rank + file) % 2 == 0 {
+                let sq = display_square(row, col, self.flipped);
+                let is_target = targets.contains(sq);
+                let is_last = self
+                    .game
+                    .last_move()
+                    .is_some_and(|(from, to)| sq == from || sq == to);
+                let color = if self.selected == Some(sq) {
+                    rgb(0xe4c75b)
+                } else if is_last {
+                    rgb(0xb7bd67)
+                } else if sq.is_light() {
                     rgb(0xe0e4dd)
                 } else {
                     rgb(0x779487)
                 };
-                let cell = div()
+                let piece = position.board().piece_at(sq);
+                let mut cell = div()
+                    .id(ElementId::named_usize("board-square", sq.to_usize()))
                     .size(square)
                     .flex_shrink_0()
                     .flex()
                     .items_center()
                     .justify_center()
-                    .bg(color);
-                let piece = START[rank][file];
-                if piece.is_empty() {
-                    line = line.child(cell);
-                } else {
-                    let path = SharedString::from(format!("pieces/staunty/{piece}.svg"));
-                    line = line.child(cell.child(img(path).size(square * 0.92)));
+                    .bg(color)
+                    .cursor_pointer()
+                    .relative()
+                    .on_click(cx.listener(move |shell, _, _, cx| {
+                        shell.click_square(sq, cx);
+                    }));
+
+                if let Some(piece) = piece {
+                    cell = cell.child(img(SharedString::from(piece_path(piece))).size(square * 0.92));
                 }
+                if is_target {
+                    let marker = if piece.is_some() {
+                        div()
+                            .absolute()
+                            .size(square)
+                            .rounded_full()
+                            .border_4()
+                            .border_color(rgb(0x506a57))
+                    } else {
+                        div()
+                            .absolute()
+                            .size(square * 0.24)
+                            .rounded_full()
+                            .bg(rgb(0x506a57))
+                    };
+                    cell = cell.child(marker);
+                }
+                line = line.child(cell);
             }
 
             board = board.child(line);
         }
 
         board
+    }
+
+    fn promotion_panel(cx: &Context<Shell>) -> Div {
+        div()
+            .flex()
+            .flex_col()
+            .gap_2()
+            .p_3()
+            .border_1()
+            .border_color(cx.theme().border)
+            .rounded_md()
+            .child("Choose promotion")
+            .child(
+                div().flex().gap_1().children(
+                    [
+                        ("promote-queen", "Q", Role::Queen),
+                        ("promote-rook", "R", Role::Rook),
+                        ("promote-bishop", "B", Role::Bishop),
+                        ("promote-knight", "N", Role::Knight),
+                    ]
+                    .map(|(id, label, role)| {
+                        Button::new(id)
+                            .label(label)
+                            .on_click(cx.listener(move |shell, _, _, cx| {
+                                shell.promote(role, cx);
+                            }))
+                    }),
+                ),
+            )
+            .child(
+                Button::new("cancel-promotion")
+                    .ghost()
+                    .label("Cancel")
+                    .on_click(cx.listener(|shell, _, _, cx| {
+                        shell.cancel_promotion(cx);
+                    })),
+            )
     }
 
     fn panel(title: &'static str, message: &'static str, cx: &Context<Shell>) -> Div {
@@ -134,7 +259,7 @@ impl Workspace {
                 div()
                     .text_sm()
                     .font_weight(FontWeight::MEDIUM)
-                    .child("Starting position"),
+                    .child("Standard chess"),
             )
             .child(
                 Button::new("flip-board")
@@ -152,7 +277,7 @@ impl Workspace {
             .items_center()
             .justify_center()
             .overflow_hidden()
-            .child(self.board(side));
+            .child(self.board(side, cx));
 
         let board_column = div()
             .flex_1()
@@ -168,15 +293,22 @@ impl Workspace {
                     .flex_shrink_0()
                     .text_sm()
                     .text_color(theme.muted_foreground)
-                    .child("Board preview · move input is not implemented"),
+                    .child(match self.game.position().turn() {
+                        Color::White => "White to move",
+                        Color::Black => "Black to move",
+                    }),
             );
 
-        let panels = div()
+        let mut panels = div()
             .w(px(292.))
             .flex_shrink_0()
             .flex()
             .flex_col()
-            .gap_3()
+            .gap_3();
+        if self.pending_promotion.is_some() {
+            panels = panels.child(Self::promotion_panel(cx));
+        }
+        let panels = panels
             .child(Self::panel("Game notation", "No moves yet", cx))
             .child(Self::panel("Engine analysis", "No engine connected", cx));
 
@@ -186,5 +318,18 @@ impl Workspace {
             .gap_3()
             .child(board_column)
             .child(panels)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn display_orientation_matches_chess_coordinates() {
+        assert_eq!(display_square(0, 0, false), Square::A8);
+        assert_eq!(display_square(7, 7, false), Square::H1);
+        assert_eq!(display_square(0, 0, true), Square::H1);
+        assert_eq!(display_square(7, 7, true), Square::A8);
     }
 }

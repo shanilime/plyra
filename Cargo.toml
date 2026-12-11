@@ -12,3 +12,4 @@ resolver = "3"
 
 [dependencies]
 gpui-kit = { version = "=0.13.0", default-features = false, features = ["gpui-pre", "component", "assets", "x11"] }
+shakmaty = "=0.30.3"

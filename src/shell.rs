@@ -7,6 +7,7 @@ use gpui_kit::component::{
 use gpui_kit::*;
 
 use crate::workspace::Workspace;
+use shakmaty::{Role, Square};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
@@ -50,6 +51,21 @@ impl Shell {
 
     pub(crate) fn flip_board(&mut self, cx: &mut Context<Self>) {
         self.workspace.flip();
+        cx.notify();
+    }
+
+    pub(crate) fn click_square(&mut self, square: Square, cx: &mut Context<Self>) {
+        self.workspace.click_square(square);
+        cx.notify();
+    }
+
+    pub(crate) fn promote(&mut self, role: Role, cx: &mut Context<Self>) {
+        self.workspace.promote(role);
+        cx.notify();
+    }
+
+    pub(crate) fn cancel_promotion(&mut self, cx: &mut Context<Self>) {
+        self.workspace.cancel_promotion();
         cx.notify();
     }
 
