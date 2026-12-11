@@ -39,7 +39,7 @@ impl Workspace {
 
         for row in 0..8 {
             let rank = if self.flipped { 7 - row } else { row };
-            let mut line = div().flex().h(square);
+            let mut line = div().flex().h(square).flex_shrink_0();
 
             for col in 0..8 {
                 let file = if self.flipped { 7 - col } else { col };
@@ -60,7 +60,7 @@ impl Workspace {
                     line = line.child(cell);
                 } else {
                     let path = SharedString::from(format!("pieces/staunty/{piece}.svg"));
-                    line = line.child(cell.child(img(path).size_full()));
+                    line = line.child(cell.child(img(path).size(square * 0.92)));
                 }
             }
 
@@ -110,14 +110,19 @@ impl Workspace {
     pub(crate) fn render(&self, window: &Window, cx: &Context<Shell>) -> Div {
         let theme = cx.theme();
         let viewport = window.viewport_size();
-        let available_width = viewport.width - px(484.);
-        let available_height = viewport.height - px(160.);
+        // Sidebar, analysis panels, workspace padding and column gap.
+        let available_width = viewport.width - px(144. + 292. + 24. + 12.);
+        // Shell header/footer, workspace padding, toolbar, two gaps and status.
+        let available_height = viewport.height - px(48. + 28. + 24. + 36. + 16. + 20.);
+        // Leave four pixels of breathing room on every side of the board.
+        let available_width = available_width - px(8.);
+        let available_height = available_height - px(8.);
         let side = if available_width < available_height {
             available_width
         } else {
             available_height
         };
-        let side = if side < px(120.) { px(120.) } else { side };
+        let side = side.max(px(0.));
 
         let toolbar = div()
             .flex()
@@ -159,6 +164,8 @@ impl Workspace {
             .child(board_area)
             .child(
                 div()
+                    .h(px(20.))
+                    .flex_shrink_0()
                     .text_sm()
                     .text_color(theme.muted_foreground)
                     .child("Board preview · move input is not implemented"),
