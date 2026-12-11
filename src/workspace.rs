@@ -4,6 +4,7 @@ use gpui_kit::component::{
     ActiveTheme,
     button::{Button, ButtonVariants},
 };
+use gpui_kit::prelude::FluentBuilder;
 use gpui_kit::*;
 use shakmaty::{Bitboard, Color, Piece, Position, Role, Square};
 
