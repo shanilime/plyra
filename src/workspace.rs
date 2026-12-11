@@ -374,8 +374,18 @@ impl Workspace {
             .border_b_1()
             .border_color(colors.border);
         for (panel, id, label, icon) in [
-            (ToolPanel::Analysis, "tool-analysis", "Analysis", IconName::Search),
-            (ToolPanel::Annotate, "tool-annotate", "Annotate", IconName::File),
+            (
+                ToolPanel::Analysis,
+                "tool-analysis",
+                "Analysis",
+                IconName::Search,
+            ),
+            (
+                ToolPanel::Annotate,
+                "tool-annotate",
+                "Annotate",
+                IconName::File,
+            ),
             (ToolPanel::Info, "tool-info", "Info", IconName::Info),
         ] {
             let active = self.tool_panel == panel;
@@ -412,7 +422,12 @@ impl Workspace {
         match self.tool_panel {
             ToolPanel::Analysis => {
                 body = body
-                    .child(div().text_sm().font_weight(FontWeight::MEDIUM).child("Engines"))
+                    .child(
+                        div()
+                            .text_sm()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child("Engines"),
+                    )
                     .child(
                         div()
                             .flex_1()
@@ -457,7 +472,9 @@ impl Workspace {
                         .text_sm()
                         .child(label);
                     if self.game.current() != 0 {
-                        button = button.cursor_pointer().hover(|style| style.bg(colors.selection))
+                        button = button
+                            .cursor_pointer()
+                            .hover(|style| style.bg(colors.selection))
                             .on_click(cx.listener(move |shell, _, _, cx| {
                                 shell.annotate_move(nag, cx);
                             }));
@@ -468,7 +485,12 @@ impl Workspace {
                 }
                 body = body.child(buttons);
                 if self.game.current() == 0 {
-                    body = body.child(div().text_sm().text_color(colors.muted).child("Select a move first"));
+                    body = body.child(
+                        div()
+                            .text_sm()
+                            .text_color(colors.muted)
+                            .child("Select a move first"),
+                    );
                 }
                 let comment = self.game.comment();
                 if !comment.is_empty() {
@@ -865,8 +887,8 @@ impl Workspace {
                     ),
             );
 
-        let panel_height = viewport.height
-            - px(TAB_HEIGHT + FOOTER_HEIGHT + WORKSPACE_PADDING * 2. + PANEL_GAP);
+        let panel_height =
+            viewport.height - px(TAB_HEIGHT + FOOTER_HEIGHT + WORKSPACE_PADDING * 2. + PANEL_GAP);
         let tools_height = panel_height * self.tools_split;
         let panels = div()
             .w(panel_width)
@@ -874,12 +896,7 @@ impl Workspace {
             .min_h_0()
             .flex()
             .flex_col()
-            .child(
-                div()
-                    .h(tools_height)
-                    .flex_shrink_0()
-                    .child(self.tools(cx)),
-            )
+            .child(div().h(tools_height).flex_shrink_0().child(self.tools(cx)))
             .child(
                 div()
                     .id("tools-divider")
