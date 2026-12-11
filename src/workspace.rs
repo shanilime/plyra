@@ -157,7 +157,7 @@ impl Workspace {
 
                 if let Some(piece) = piece {
                     cell =
-                        cell.child(img(SharedString::from(piece_path(piece))).size(square * 0.92));
+                        cell.child(img(SharedString::from(piece_path(piece))).size(square * 0.88));
                 }
                 if is_target {
                     let marker = if piece.is_some() {
@@ -194,6 +194,38 @@ impl Workspace {
                             .child("#"),
                     );
                 }
+                // Labels follow the actual square, not the screen orientation.
+                let label_color = if king_in_check || checkers.contains(sq) {
+                    rgb(0xffffff)
+                } else if sq.is_light() {
+                    rgb(0x49685b)
+                } else {
+                    rgb(0xf0f3eb)
+                };
+                if col == 0 {
+                    cell = cell.child(
+                        div()
+                            .absolute()
+                            .top(px(2.))
+                            .left(px(3.))
+                            .text_size(square * 0.16)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(label_color)
+                            .child((sq.to_usize() / 8 + 1).to_string()),
+                    );
+                }
+                if row == 7 {
+                    cell = cell.child(
+                        div()
+                            .absolute()
+                            .bottom(px(1.))
+                            .right(px(3.))
+                            .text_size(square * 0.16)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(label_color)
+                            .child(char::from(b'a' + (sq.to_usize() % 8) as u8).to_string()),
+                    );
+                }
                 line = line.child(cell);
             }
 
@@ -203,7 +235,7 @@ impl Workspace {
         board
     }
 
-    fn promotion_panel(cx: &Context<Shell>) -> Div {
+    fn promotion_panel(color: Color, cx: &Context<Shell>) -> Div {
         div()
             .flex()
             .flex_col()
@@ -216,17 +248,30 @@ impl Workspace {
             .child(
                 div().flex().gap_1().children(
                     [
-                        ("promote-queen", "Q", Role::Queen),
-                        ("promote-rook", "R", Role::Rook),
-                        ("promote-bishop", "B", Role::Bishop),
-                        ("promote-knight", "N", Role::Knight),
+                        ("promote-queen", Role::Queen),
+                        ("promote-rook", Role::Rook),
+                        ("promote-bishop", Role::Bishop),
+                        ("promote-knight", Role::Knight),
                     ]
-                    .map(|(id, label, role)| {
-                        Button::new(id).label(label).on_click(cx.listener(
-                            move |shell, _, _, cx| {
+                    .map(|(id, role)| {
+                        div()
+                            .id(id)
+                            .flex_1()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .h(px(48.))
+                            .rounded_md()
+                            .bg(cx.theme().muted)
+                            .hover(|style| style.bg(cx.theme().border))
+                            .cursor_pointer()
+                            .child(
+                                img(SharedString::from(piece_path(Piece { color, role })))
+                                    .size(px(44.)),
+                            )
+                            .on_click(cx.listener(move |shell, _, _, cx| {
                                 shell.promote(role, cx);
-                            },
-                        ))
+                            }))
                     }),
                 ),
             )
@@ -429,6 +474,13 @@ impl Workspace {
             (false, false, Color::White) => "White to move",
             (false, false, Color::Black) => "Black to move",
         };
+        let status = if position.is_stalemate() {
+            "Stalemate · Draw"
+        } else if position.is_insufficient_material() {
+            "Draw · Insufficient material"
+        } else {
+            status
+        };
         let status_color = if in_check {
             if theme.is_dark() {
                 rgb(0xff9a91).into()
@@ -501,7 +553,7 @@ impl Workspace {
 
         let mut panels = div().w(px(292.)).flex_shrink_0().flex().flex_col().gap_3();
         if self.pending_promotion.is_some() {
-            panels = panels.child(Self::promotion_panel(cx));
+            panels = panels.child(Self::promotion_panel(position.turn(), cx));
         }
         let panels = panels.child(self.notation(cx)).child(Self::panel(
             "Engine analysis",
