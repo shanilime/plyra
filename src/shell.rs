@@ -246,7 +246,11 @@ impl Shell {
                         .py_1()
                         .rounded_sm()
                         .text_sm()
-                        .text_color(if confirming { colors.accent } else { colors.muted })
+                        .text_color(if confirming {
+                            colors.accent
+                        } else {
+                            colors.muted
+                        })
                         .cursor_pointer()
                         .hover(|style| style.bg(colors.raised))
                         .on_click(cx.listener(move |shell, _, _, cx| {

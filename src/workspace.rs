@@ -579,14 +579,11 @@ impl Workspace {
                 div()
                     .flex()
                     .gap_1()
-                    .child(
-                        Button::new("new-game")
-                            .ghost()
-                            .label("New board")
-                            .on_click(cx.listener(|shell, _, _, cx| {
-                                shell.new_analysis(cx);
-                            })),
-                    )
+                    .child(Button::new("new-game").ghost().label("New board").on_click(
+                        cx.listener(|shell, _, _, cx| {
+                            shell.new_analysis(cx);
+                        }),
+                    ))
                     .child(
                         Button::new("flip-board")
                             .ghost()
