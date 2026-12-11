@@ -62,9 +62,21 @@ pub(crate) struct Workspace {
 
 impl Workspace {
     pub(crate) fn new() -> Self {
+        Self::with_game(Game::default())
+    }
+
+    pub(crate) fn from_fen(text: &str) -> Result<Self, &'static str> {
+        Game::from_fen(text).map(Self::with_game)
+    }
+
+    pub(crate) fn fen(&self) -> String {
+        self.game.fen()
+    }
+
+    fn with_game(game: Game) -> Self {
         Self {
             flipped: false,
-            game: Game::default(),
+            game,
             selected: None,
             pending_promotion: None,
             notation_scroll: ScrollHandle::new(),
@@ -117,7 +129,8 @@ impl Workspace {
     }
 
     fn reveal_current_move(&self) {
-        let row = self.game.current_ply().saturating_sub(1) / 2;
+        let offset = usize::from(self.game.root_position().turn() == Color::Black);
+        let row = (self.game.current_ply().saturating_sub(1) + offset) / 2;
         self.notation_scroll.scroll_to_item(row);
     }
 
@@ -413,8 +426,21 @@ impl Workspace {
         }
 
         let line = self.game.active_line();
-        for (turn, pair) in line.chunks(2).enumerate() {
-            let parent = if turn == 0 { 0 } else { line[turn * 2 - 1] };
+        let root = self.game.root_position();
+        let offset = usize::from(root.turn() == Color::Black);
+        let first_number = u64::from(root.fullmoves().get());
+        let move_at = |slot: usize| {
+            let index = slot.checked_sub(offset)?;
+            let id = *line.get(index)?;
+            let parent = if index == 0 { 0 } else { line[index - 1] };
+            Some((parent, id))
+        };
+        let row_count = if line.is_empty() {
+            0
+        } else {
+            (line.len() + offset).div_ceil(2)
+        };
+        for turn in 0..row_count {
             let mut row = div()
                 .flex()
                 .flex_shrink_0()
@@ -428,18 +454,18 @@ impl Workspace {
                         .py_1()
                         .text_sm()
                         .text_color(colors.muted)
-                        .child(format!("{}.", turn + 1)),
+                        .child(format!("{}.", first_number + turn as u64)),
                 );
             if turn.is_multiple_of(2) {
                 row = row.bg(colors.raised);
             }
-            row = row.child(self.move_column(parent, pair[0], cx)).child(
-                if let Some(&black) = pair.get(1) {
-                    self.move_column(pair[0], black, cx)
+            for slot in [turn * 2, turn * 2 + 1] {
+                row = row.child(if let Some((parent, id)) = move_at(slot) {
+                    self.move_column(parent, id, cx)
                 } else {
                     div().flex_1().min_w_0()
-                },
-            );
+                });
+            }
             moves = moves.child(row);
         }
 
@@ -475,7 +501,24 @@ impl Workspace {
                     .border_color(colors.border)
                     .text_sm()
                     .font_weight(FontWeight::MEDIUM)
-                    .child("Game notation"),
+                    .child("Game notation")
+                    .child(div().flex_1())
+                    .child(
+                        Button::new("copy-fen")
+                            .ghost()
+                            .label("Copy FEN")
+                            .on_click(cx.listener(|shell, _, _, cx| {
+                                shell.copy_fen(cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("paste-fen")
+                            .ghost()
+                            .label("Paste FEN")
+                            .on_click(cx.listener(|shell, _, _, cx| {
+                                shell.paste_fen(cx);
+                            })),
+                    ),
             )
             .child(
                 div()

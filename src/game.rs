@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use shakmaty::{Bitboard, Chess, Position, Role, Square, san::SanPlus, uci::UciMove};
+use shakmaty::{
+    Bitboard, CastlingMode, Chess, EnPassantMode, Position, Role, Square, fen::Fen, san::SanPlus,
+    uci::UciMove,
+};
 
 /// A stable index into the analysis tree. Index zero is the root.
 pub(crate) type NodeId = usize;
@@ -40,6 +43,22 @@ impl Game {
             }],
             current: 0,
         }
+    }
+
+    pub(crate) fn from_fen(text: &str) -> Result<Self, &'static str> {
+        let fen = text.trim().parse::<Fen>().map_err(|_| "Invalid FEN")?;
+        let position = fen
+            .into_position(CastlingMode::Standard)
+            .map_err(|_| "Illegal chess position")?;
+        Ok(Self::new(position))
+    }
+
+    pub(crate) fn fen(&self) -> String {
+        Fen::from_position(self.position(), EnPassantMode::Always).to_string()
+    }
+
+    pub(crate) fn root_position(&self) -> &Chess {
+        &self.nodes[0].position
     }
 
     pub(crate) fn position(&self) -> &Chess {
@@ -196,7 +215,7 @@ impl Game {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use shakmaty::{CastlingMode, Color, fen::Fen};
+    use shakmaty::Color;
 
     fn game_at(fen: &str) -> Game {
         Game::new(
@@ -205,6 +224,19 @@ mod tests {
                 .into_position(CastlingMode::Standard)
                 .unwrap(),
         )
+    }
+
+    #[test]
+    fn fen_round_trip_keeps_turn_castling_and_counters() {
+        let text = "r3k2r/8/8/8/8/8/8/R3K2R b KQkq - 17 42";
+        let mut game = Game::from_fen(text).unwrap();
+        assert_eq!(game.fen(), text);
+        assert_eq!(game.root_position().fullmoves().get(), 42);
+        assert_eq!(game.position().turn(), Color::Black);
+        assert!(game.play(Square::E8, Square::G8, None));
+        assert_eq!(game.position().fullmoves().get(), 43);
+        assert!(Game::from_fen("not a position").is_err());
+        assert!(Game::from_fen("8/8/8/8/8/8/8/8 w - - 0 1").is_err());
     }
 
     #[test]

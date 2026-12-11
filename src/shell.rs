@@ -74,9 +74,13 @@ impl AnalysisTabs {
     }
 
     fn open(&mut self) {
+        self.open_workspace(Workspace::new());
+    }
+
+    fn open_workspace(&mut self, workspace: Workspace) {
         self.tabs.push(AnalysisTab {
             id: self.next_id,
-            workspace: Workspace::new(),
+            workspace,
         });
         self.next_id += 1;
         self.active = self.tabs.len() - 1;
@@ -112,6 +116,7 @@ pub struct Shell {
     page: Page,
     analysis: AnalysisTabs,
     focus: FocusHandle,
+    message: &'static str,
 }
 
 impl Shell {
@@ -122,6 +127,7 @@ impl Shell {
             page: Page::Analysis,
             analysis: AnalysisTabs::new(),
             focus,
+            message: "Local workspace",
         }
     }
 
@@ -143,6 +149,26 @@ impl Shell {
     pub(crate) fn new_analysis(&mut self, cx: &mut Context<Self>) {
         self.analysis.open();
         self.page = Page::Analysis;
+        cx.notify();
+    }
+
+    pub(crate) fn copy_fen(&mut self, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(ClipboardItem::new_string(self.analysis.current().fen()));
+        self.message = "FEN copied to clipboard";
+        cx.notify();
+    }
+
+    pub(crate) fn paste_fen(&mut self, cx: &mut Context<Self>) {
+        self.message = match cx.read_from_clipboard().and_then(|item| item.text()) {
+            Some(text) => match Workspace::from_fen(&text) {
+                Ok(workspace) => {
+                    self.analysis.open_workspace(workspace);
+                    "Position opened in a new tab"
+                }
+                Err(error) => error,
+            },
+            None => "Clipboard does not contain text",
+        };
         cx.notify();
     }
 
@@ -503,7 +529,7 @@ impl Render for Shell {
                             .border_color(colors.border)
                             .text_xs()
                             .text_color(colors.muted)
-                            .child("Local workspace"),
+                            .child(self.message),
                     ),
             )
     }
