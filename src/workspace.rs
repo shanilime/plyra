@@ -39,6 +39,19 @@ fn display_square(row: u32, col: u32, flipped: bool) -> Square {
     Square::new(rank * 8 + file)
 }
 
+/// Promotion choices extend inward from the destination rank, in board coordinates.
+fn promotion_choice(to: Square, square: Square) -> Option<Role> {
+    let to = to.to_usize();
+    let square = square.to_usize();
+    if to % 8 != square % 8 {
+        return None;
+    }
+    let distance = (to / 8).abs_diff(square / 8);
+    [Role::Queen, Role::Knight, Role::Rook, Role::Bishop]
+        .get(distance)
+        .copied()
+}
+
 pub(crate) struct Workspace {
     flipped: bool,
     game: Game,
@@ -59,7 +72,12 @@ impl Workspace {
     }
 
     pub(crate) fn click_square(&mut self, square: Square) {
-        if self.pending_promotion.is_some() {
+        if let Some((_, to)) = self.pending_promotion {
+            if let Some(role) = promotion_choice(to, square) {
+                self.promote(role);
+            } else {
+                self.cancel_promotion();
+            }
             return;
         }
 
@@ -108,6 +126,10 @@ impl Workspace {
     }
 
     pub(crate) fn history_key(&mut self, key: &str) -> bool {
+        if key == "escape" && self.pending_promotion.is_some() {
+            self.cancel_promotion();
+            return true;
+        }
         let target = match key {
             "left" => self.game.previous(),
             "right" => self.game.next(),
@@ -150,7 +172,18 @@ impl Workspace {
                     .last_move()
                     .is_some_and(|(from, to)| sq == from || sq == to);
                 let king_in_check = checked_king.contains(sq);
-                let color = if king_in_check {
+                let choice = self
+                    .pending_promotion
+                    .and_then(|(_, to)| promotion_choice(to, sq));
+                let color = if choice.is_some() {
+                    rgb(0xe4e8ec)
+                } else if self.pending_promotion.is_some() {
+                    if sq.is_light() {
+                        rgb(0x92979d)
+                    } else {
+                        rgb(0x69717a)
+                    }
+                } else if king_in_check {
                     rgb(0xc84444)
                 } else if checkers.contains(sq) {
                     rgb(0xd86a61)
@@ -163,7 +196,14 @@ impl Workspace {
                 } else {
                     rgb(0x89949f)
                 };
-                let piece = position.board().piece_at(sq);
+                let piece = if let Some(role) = choice {
+                    Some(Piece {
+                        color: position.turn(),
+                        role,
+                    })
+                } else {
+                    position.board().piece_at(sq)
+                };
                 let mut cell = div()
                     .id(ElementId::named_usize("board-square", sq.to_usize()))
                     .size(square)
@@ -178,11 +218,17 @@ impl Workspace {
                         shell.click_square(sq, cx);
                     }));
 
+                if choice.is_some() {
+                    cell = cell
+                        .border_1()
+                        .border_color(rgb(0x71899e))
+                        .hover(|style| style.bg(rgb(0x9ec1e1)));
+                }
                 if let Some(piece) = piece {
                     cell =
                         cell.child(img(SharedString::from(piece_path(piece))).size(square * 0.94));
                 }
-                if is_target {
+                if is_target && self.pending_promotion.is_none() {
                     let marker = if piece.is_some() {
                         div()
                             .absolute()
@@ -199,7 +245,7 @@ impl Workspace {
                     };
                     cell = cell.child(marker);
                 }
-                if checkmate && king_in_check {
+                if checkmate && king_in_check && self.pending_promotion.is_none() {
                     cell = cell.child(
                         div()
                             .absolute()
@@ -225,7 +271,7 @@ impl Workspace {
                 } else {
                     rgb(0xf3f5f7)
                 };
-                if col == 0 {
+                if col == 0 && choice.is_none() {
                     cell = cell.child(
                         div()
                             .absolute()
@@ -237,7 +283,7 @@ impl Workspace {
                             .child((sq.to_usize() / 8 + 1).to_string()),
                     );
                 }
-                if row == 7 {
+                if row == 7 && choice.is_none() {
                     cell = cell.child(
                         div()
                             .absolute()
@@ -256,56 +302,6 @@ impl Workspace {
         }
 
         board
-    }
-
-    fn promotion_panel(color: Color, cx: &Context<Shell>) -> Div {
-        div()
-            .flex()
-            .flex_col()
-            .gap_2()
-            .p_3()
-            .border_1()
-            .border_color(cx.theme().border)
-            .rounded_md()
-            .child("Choose promotion")
-            .child(
-                div().flex().gap_1().children(
-                    [
-                        ("promote-queen", Role::Queen),
-                        ("promote-rook", Role::Rook),
-                        ("promote-bishop", Role::Bishop),
-                        ("promote-knight", Role::Knight),
-                    ]
-                    .map(|(id, role)| {
-                        div()
-                            .id(id)
-                            .flex_1()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .h(px(48.))
-                            .rounded_md()
-                            .bg(cx.theme().muted)
-                            .hover(|style| style.bg(cx.theme().border))
-                            .cursor_pointer()
-                            .child(
-                                img(SharedString::from(piece_path(Piece { color, role })))
-                                    .size(px(44.)),
-                            )
-                            .on_click(cx.listener(move |shell, _, _, cx| {
-                                shell.promote(role, cx);
-                            }))
-                    }),
-                ),
-            )
-            .child(
-                Button::new("cancel-promotion")
-                    .ghost()
-                    .label("Cancel")
-                    .on_click(cx.listener(|shell, _, _, cx| {
-                        shell.cancel_promotion(cx);
-                    })),
-            )
     }
 
     fn panel(title: &'static str, message: &'static str, cx: &Context<Shell>) -> Div {
@@ -563,6 +559,11 @@ impl Workspace {
         } else {
             status
         };
+        let status = if self.pending_promotion.is_some() {
+            "Choose a piece · Esc to cancel"
+        } else {
+            status
+        };
         let status_color = if in_check {
             if cx.theme().is_dark() {
                 rgb(0xff9a91).into()
@@ -643,16 +644,12 @@ impl Workspace {
                     ),
             );
 
-        let mut panels = div()
+        let panels = div()
             .w(panel_width)
             .flex_shrink_0()
             .flex()
             .flex_col()
-            .gap_2();
-        if self.pending_promotion.is_some() {
-            panels = panels.child(Self::promotion_panel(position.turn(), cx));
-        }
-        let panels = panels
+            .gap_2()
             .child(Self::panel("Engine analysis", "No engine connected", cx))
             .child(self.notation(cx));
 
@@ -667,8 +664,44 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{Workspace, display_square};
-    use shakmaty::Square;
+    use super::{Workspace, display_square, promotion_choice};
+    use shakmaty::{Role, Square};
+
+    #[test]
+    fn promotion_choices_extend_inward_in_both_orientations() {
+        for flipped in [false, true] {
+            for target in [Square::A8, Square::H1] {
+                let row = if display_square(0, 0, flipped).to_usize() / 8
+                    == target.to_usize() / 8
+                {
+                    0
+                } else {
+                    7
+                };
+                let col = if display_square(row, 0, flipped) == target {
+                    0
+                } else {
+                    7
+                };
+                for (offset, role) in [Role::Queen, Role::Knight, Role::Rook, Role::Bishop]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let r = if row == 0 {
+                        offset as u32
+                    } else {
+                        7 - offset as u32
+                    };
+                    assert_eq!(
+                        promotion_choice(target, display_square(r, col, flipped)),
+                        Some(role)
+                    );
+                }
+            }
+        }
+        assert_eq!(promotion_choice(Square::A8, Square::B8), None);
+        assert_eq!(promotion_choice(Square::A8, Square::A4), None);
+    }
 
     #[test]
     fn history_shortcuts_restore_the_expected_positions() {
