@@ -93,10 +93,22 @@ impl Workspace {
         self.pending_promotion = None;
     }
 
-    pub(crate) fn reset(&mut self) {
-        self.game = Game::default();
-        self.selected = None;
-        self.pending_promotion = None;
+    pub(crate) fn has_moves(&self) -> bool {
+        !self.game.children(0).is_empty()
+    }
+
+    pub(crate) fn history_key(&mut self, key: &str) -> bool {
+        let target = match key {
+            "left" => self.game.previous(),
+            "right" => self.game.next(),
+            "home" => Some(0),
+            "end" => Some(self.game.end()),
+            _ => return false,
+        };
+        if let Some(id) = target {
+            self.go_to(id);
+        }
+        true
     }
 
     pub(crate) fn flip(&mut self) {
@@ -568,11 +580,11 @@ impl Workspace {
                     .flex()
                     .gap_1()
                     .child(
-                        Button::new("reset-game")
+                        Button::new("new-game")
                             .ghost()
-                            .label("New game")
+                            .label("New board")
                             .on_click(cx.listener(|shell, _, _, cx| {
-                                shell.reset_game(cx);
+                                shell.new_analysis(cx);
                             })),
                     )
                     .child(

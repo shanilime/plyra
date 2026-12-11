@@ -40,47 +40,243 @@ impl Page {
     }
 }
 
-pub struct Shell {
-    page: Page,
+struct AnalysisTab {
+    id: usize,
     workspace: Workspace,
 }
 
+struct AnalysisTabs {
+    tabs: Vec<AnalysisTab>,
+    active: usize,
+    next_id: usize,
+    pending_close: Option<usize>,
+}
+
+impl AnalysisTabs {
+    fn new() -> Self {
+        Self {
+            tabs: vec![AnalysisTab {
+                id: 1,
+                workspace: Workspace::new(),
+            }],
+            active: 0,
+            next_id: 2,
+            pending_close: None,
+        }
+    }
+
+    fn current(&self) -> &Workspace {
+        &self.tabs[self.active].workspace
+    }
+
+    fn current_mut(&mut self) -> &mut Workspace {
+        &mut self.tabs[self.active].workspace
+    }
+
+    fn open(&mut self) {
+        self.tabs.push(AnalysisTab {
+            id: self.next_id,
+            workspace: Workspace::new(),
+        });
+        self.next_id += 1;
+        self.active = self.tabs.len() - 1;
+        self.pending_close = None;
+    }
+
+    fn select(&mut self, id: usize) {
+        if let Some(index) = self.tabs.iter().position(|tab| tab.id == id) {
+            self.active = index;
+            self.pending_close = None;
+        }
+    }
+
+    fn close(&mut self, id: usize) {
+        let Some(index) = self.tabs.iter().position(|tab| tab.id == id) else {
+            return;
+        };
+        if self.tabs[index].workspace.has_moves() && self.pending_close != Some(id) {
+            self.pending_close = Some(id);
+            return;
+        }
+        self.pending_close = None;
+        self.tabs.remove(index);
+        if self.tabs.is_empty() {
+            self.open();
+        } else if index < self.active {
+            self.active -= 1;
+        } else if self.active == self.tabs.len() {
+            self.active -= 1;
+        }
+    }
+}
+
+pub struct Shell {
+    page: Page,
+    analysis: AnalysisTabs,
+    focus: FocusHandle,
+}
+
 impl Shell {
-    pub fn new() -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let focus = cx.focus_handle();
+        focus.focus(window, cx);
         Self {
             page: Page::Analysis,
-            workspace: Workspace::new(),
+            analysis: AnalysisTabs::new(),
+            focus,
         }
     }
 
     pub(crate) fn flip_board(&mut self, cx: &mut Context<Self>) {
-        self.workspace.flip();
+        self.analysis.current_mut().flip();
         cx.notify();
     }
 
     pub(crate) fn click_square(&mut self, square: Square, cx: &mut Context<Self>) {
-        self.workspace.click_square(square);
+        self.analysis.current_mut().click_square(square);
         cx.notify();
     }
 
     pub(crate) fn promote(&mut self, role: Role, cx: &mut Context<Self>) {
-        self.workspace.promote(role);
+        self.analysis.current_mut().promote(role);
         cx.notify();
     }
 
     pub(crate) fn cancel_promotion(&mut self, cx: &mut Context<Self>) {
-        self.workspace.cancel_promotion();
+        self.analysis.current_mut().cancel_promotion();
         cx.notify();
     }
 
     pub(crate) fn go_to_move(&mut self, id: NodeId, cx: &mut Context<Self>) {
-        self.workspace.go_to(id);
+        self.analysis.current_mut().go_to(id);
         cx.notify();
     }
 
-    pub(crate) fn reset_game(&mut self, cx: &mut Context<Self>) {
-        self.workspace.reset();
+    pub(crate) fn new_analysis(&mut self, cx: &mut Context<Self>) {
+        self.analysis.open();
+        self.page = Page::Analysis;
         cx.notify();
+    }
+
+    fn handle_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        if self.page != Page::Analysis {
+            return;
+        }
+        let stroke = &event.keystroke;
+        if stroke.modifiers.control || stroke.modifiers.alt || stroke.modifiers.platform {
+            return;
+        }
+        if self.analysis.current_mut().history_key(&stroke.key) {
+            cx.stop_propagation();
+            cx.notify();
+        }
+    }
+
+    fn tab_bar(&self, cx: &Context<Self>) -> Div {
+        let colors = Palette::new(cx.theme().is_dark());
+        let bar = div()
+            .flex()
+            .items_center()
+            .h(px(TAB_HEIGHT))
+            .flex_shrink_0()
+            .bg(colors.panel)
+            .border_b_1()
+            .border_color(colors.border);
+        if self.page != Page::Analysis {
+            return bar.child(
+                div()
+                    .px_4()
+                    .text_sm()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child(self.page.title()),
+            );
+        }
+
+        let mut tabs = div()
+            .id("analysis-tabs")
+            .h_full()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .overflow_x_scroll();
+        for (index, tab) in self.analysis.tabs.iter().enumerate() {
+            let id = tab.id;
+            let active = index == self.analysis.active;
+            let confirming = self.analysis.pending_close == Some(id);
+            let name = if id == 1 {
+                "Analysis Board".to_owned()
+            } else {
+                format!("Analysis {id}")
+            };
+            let mut item = div()
+                .h_full()
+                .flex()
+                .flex_shrink_0()
+                .items_center()
+                .border_r_1()
+                .border_color(colors.border);
+            if active {
+                item = item
+                    .bg(colors.background)
+                    .border_t_2()
+                    .border_color(colors.accent);
+            }
+            item = item
+                .child(
+                    div()
+                        .id(ElementId::named_usize("analysis-select", id))
+                        .h_full()
+                        .flex()
+                        .items_center()
+                        .px_3()
+                        .text_sm()
+                        .text_color(if active { colors.text } else { colors.muted })
+                        .cursor_pointer()
+                        .hover(|style| style.bg(colors.raised))
+                        .on_click(cx.listener(move |shell, _, _, cx| {
+                            shell.analysis.select(id);
+                            cx.notify();
+                        }))
+                        .child(name),
+                )
+                .child(
+                    div()
+                        .id(ElementId::named_usize("analysis-close", id))
+                        .px_2()
+                        .py_1()
+                        .rounded_sm()
+                        .text_sm()
+                        .text_color(if confirming { colors.accent } else { colors.muted })
+                        .cursor_pointer()
+                        .hover(|style| style.bg(colors.raised))
+                        .on_click(cx.listener(move |shell, _, _, cx| {
+                            shell.analysis.close(id);
+                            cx.notify();
+                        }))
+                        .child(if confirming { "Close?" } else { "×" }),
+                );
+            tabs = tabs.child(item);
+        }
+
+        bar.child(tabs).child(
+            div()
+                .id("new-analysis-tab")
+                .h_full()
+                .w(px(TAB_HEIGHT))
+                .flex_shrink_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .border_l_1()
+                .border_color(colors.border)
+                .text_lg()
+                .cursor_pointer()
+                .hover(|style| style.bg(colors.raised))
+                .on_click(cx.listener(|shell, _, _, cx| {
+                    shell.new_analysis(cx);
+                }))
+                .child("+"),
+        )
     }
 
     fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
@@ -273,13 +469,17 @@ impl Render for Shell {
 
         let content = match self.page {
             Page::Home => Self::home(cx),
-            Page::Analysis => self.workspace.render(window, cx),
+            Page::Analysis => self.analysis.current().render(window, cx),
             Page::Settings => Self::settings(cx),
         };
 
         div()
             .size_full()
             .flex()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|shell, event, _, cx| {
+                shell.handle_key(event, cx);
+            }))
             .bg(colors.background)
             .text_color(colors.text)
             .child(self.sidebar(cx))
@@ -289,33 +489,7 @@ impl Render for Shell {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .h(px(TAB_HEIGHT))
-                            .flex_shrink_0()
-                            .bg(colors.panel)
-                            .border_b_1()
-                            .border_color(colors.border)
-                            .child(
-                                div()
-                                    .h_full()
-                                    .flex()
-                                    .items_center()
-                                    .px_4()
-                                    .bg(colors.background)
-                                    .border_r_1()
-                                    .border_t_2()
-                                    .border_color(colors.accent)
-                                    .text_sm()
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .child(match self.page {
-                                        Page::Analysis => "Analysis Board",
-                                        page => page.title(),
-                                    }),
-                            ),
-                    )
+                    .child(self.tab_bar(cx))
                     .child(
                         div()
                             .flex_1()
@@ -340,5 +514,33 @@ impl Render for Shell {
                             .child("Local workspace"),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AnalysisTabs;
+    use shakmaty::Square;
+
+    #[test]
+    fn tabs_keep_independent_games_and_confirm_close() {
+        let mut tabs = AnalysisTabs::new();
+        tabs.current_mut().click_square(Square::E2);
+        tabs.current_mut().click_square(Square::E4);
+        assert!(tabs.current().has_moves());
+
+        tabs.open();
+        assert!(!tabs.current().has_moves());
+        tabs.select(1);
+        assert!(tabs.current().has_moves());
+        tabs.close(1);
+        assert_eq!(tabs.pending_close, Some(1));
+        assert_eq!(tabs.tabs.len(), 2);
+        tabs.close(1);
+        assert_eq!(tabs.tabs.len(), 1);
+        assert!(!tabs.current().has_moves());
+        tabs.close(2);
+        assert_eq!(tabs.tabs.len(), 1);
+        assert_eq!(tabs.tabs[0].id, 3);
     }
 }

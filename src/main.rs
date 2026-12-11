@@ -26,7 +26,7 @@ fn main() {
             cx,
             |window, cx| {
                 window.set_window_title("Plyra");
-                cx.new(|_| Shell::new())
+                cx.new(|cx| Shell::new(window, cx))
             },
         )
         .detach_and_log_err(cx);
