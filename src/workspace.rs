@@ -501,7 +501,7 @@ impl Workspace {
                     .border_color(colors.border)
                     .text_sm()
                     .font_weight(FontWeight::MEDIUM)
-                    .child("Game notation")
+                    .child("Moves")
                     .child(div().flex_1())
                     .child(
                         Button::new("copy-fen")
@@ -714,9 +714,7 @@ mod tests {
     fn promotion_choices_extend_inward_in_both_orientations() {
         for flipped in [false, true] {
             for target in [Square::A8, Square::H1] {
-                let row = if display_square(0, 0, flipped).to_usize() / 8
-                    == target.to_usize() / 8
-                {
+                let row = if display_square(0, 0, flipped).to_usize() / 8 == target.to_usize() / 8 {
                     0
                 } else {
                     7
