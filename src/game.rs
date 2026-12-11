@@ -1,26 +1,118 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-use shakmaty::{Bitboard, Chess, Position, Role, Square, uci::UciMove};
+use shakmaty::{Bitboard, Chess, Position, Role, Square, san::SanPlus, uci::UciMove};
 
-/// Standard chess state, independent of the GUI.
-#[derive(Default)]
-pub(crate) struct Game {
+/// A stable index into the analysis tree. Index zero is the root.
+pub(crate) type NodeId = usize;
+
+struct Node {
     position: Chess,
-    last_move: Option<(Square, Square)>,
+    parent: Option<NodeId>,
+    children: Vec<NodeId>,
+    preferred: usize,
+    played: Option<UciMove>,
+    san: Option<SanPlus>,
+}
+
+/// A game tree independent of the GUI. A position snapshot makes navigation
+/// constant-time, without reparsing FEN or replaying the game on every click.
+pub(crate) struct Game {
+    nodes: Vec<Node>,
+    current: NodeId,
+}
+
+impl Default for Game {
+    fn default() -> Self {
+        Self::new(Chess::default())
+    }
 }
 
 impl Game {
+    fn new(position: Chess) -> Self {
+        Self {
+            nodes: vec![Node {
+                position,
+                parent: None,
+                children: Vec::new(),
+                preferred: 0,
+                played: None,
+                san: None,
+            }],
+            current: 0,
+        }
+    }
+
     pub(crate) fn position(&self) -> &Chess {
-        &self.position
+        &self.nodes[self.current].position
+    }
+
+    pub(crate) fn current(&self) -> NodeId {
+        self.current
     }
 
     pub(crate) fn last_move(&self) -> Option<(Square, Square)> {
-        self.last_move
+        match self.nodes[self.current].played? {
+            UciMove::Normal { from, to, .. } => Some((from, to)),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn san(&self, id: NodeId) -> Option<SanPlus> {
+        self.nodes[id].san
+    }
+
+    pub(crate) fn children(&self, id: NodeId) -> &[NodeId] {
+        &self.nodes[id].children
+    }
+
+    pub(crate) fn previous(&self) -> Option<NodeId> {
+        self.nodes[self.current].parent
+    }
+
+    pub(crate) fn next(&self) -> Option<NodeId> {
+        self.preferred_child(self.current)
+    }
+
+    fn preferred_child(&self, id: NodeId) -> Option<NodeId> {
+        let node = &self.nodes[id];
+        node.children.get(node.preferred).copied()
+    }
+
+    pub(crate) fn active_line(&self) -> Vec<NodeId> {
+        let mut line = Vec::new();
+        let mut id = 0;
+        while let Some(next) = self.preferred_child(id) {
+            line.push(next);
+            id = next;
+        }
+        line
+    }
+
+    pub(crate) fn end(&self) -> NodeId {
+        let mut id = self.current;
+        while let Some(next) = self.preferred_child(id) {
+            id = next;
+        }
+        id
+    }
+
+    /// Keep the chosen continuation active when visiting a different branch.
+    pub(crate) fn go_to(&mut self, id: NodeId) {
+        if id >= self.nodes.len() {
+            return;
+        }
+        self.current = id;
+        let mut child = id;
+        while let Some(parent) = self.nodes[child].parent {
+            let node = &mut self.nodes[parent];
+            node.preferred = node.children.iter().position(|&i| i == child).unwrap();
+            child = parent;
+        }
     }
 
     pub(crate) fn legal_targets(&self, from: Square) -> Bitboard {
         let mut targets = Bitboard::EMPTY;
-        for m in self.position.legal_moves() {
+        for m in self.position().legal_moves() {
             if let UciMove::Normal {
                 from: origin, to, ..
             } = UciMove::from_standard(m)
@@ -49,7 +141,7 @@ impl Game {
         };
         // Match the exact legal move, including its promotion role. Some UCI
         // conversions accept an irrelevant promotion suffix on special moves.
-        self.position
+        self.position()
             .legal_moves()
             .into_iter()
             .find(|&m| UciMove::from_standard(m) == input)
@@ -60,9 +152,33 @@ impl Game {
             return false;
         };
 
-        // The move was selected from Shakmaty's legal move list.
-        self.position.play_unchecked(m);
-        self.last_move = Some((from, to));
+        let played = UciMove::from_standard(m);
+        let parent = self.current;
+        if let Some(index) = self.nodes[parent]
+            .children
+            .iter()
+            .position(|&id| self.nodes[id].played == Some(played))
+        {
+            self.nodes[parent].preferred = index;
+            self.current = self.nodes[parent].children[index];
+            return true;
+        }
+
+        let mut position = self.position().clone();
+        let san = SanPlus::from_move_and_play_unchecked(&mut position, m);
+        let id = self.nodes.len();
+        self.nodes.push(Node {
+            position,
+            parent: Some(parent),
+            children: Vec::new(),
+            preferred: 0,
+            played: Some(played),
+            san: Some(san),
+        });
+        let node = &mut self.nodes[parent];
+        node.preferred = node.children.len();
+        node.children.push(id);
+        self.current = id;
         true
     }
 }
@@ -73,14 +189,12 @@ mod tests {
     use shakmaty::{CastlingMode, Color, fen::Fen};
 
     fn game_at(fen: &str) -> Game {
-        Game {
-            position: fen
-                .parse::<Fen>()
+        Game::new(
+            fen.parse::<Fen>()
                 .unwrap()
                 .into_position(CastlingMode::Standard)
                 .unwrap(),
-            last_move: None,
-        }
+        )
     }
 
     #[test]
@@ -181,10 +295,38 @@ mod tests {
             assert!(game.play(from, to, None));
         }
         assert!(game.position().is_checkmate());
+        assert_eq!(game.san(game.current()).unwrap().to_string(), "Qh4#");
         assert_eq!(game.position().turn(), Color::White);
         assert!(game.position().checkers().contains(Square::H4));
         assert!(game.position().our(Role::King).contains(Square::E1));
         assert!(game.position().legal_moves().is_empty());
+    }
+
+    #[test]
+    fn history_preserves_branches_and_reuses_existing_moves() {
+        let mut game = Game::default();
+        assert!(game.play(Square::E2, Square::E4, None));
+        let e4 = game.current();
+        assert_eq!(game.san(e4).unwrap().to_string(), "e4");
+        assert!(game.play(Square::E7, Square::E5, None));
+        let e5 = game.current();
+        game.go_to(game.previous().unwrap());
+        assert_eq!(game.current(), e4);
+        assert!(game.play(Square::C7, Square::C5, None));
+        let c5 = game.current();
+        assert_eq!(game.children(e4), &[e5, c5]);
+        assert_eq!(game.active_line(), vec![e4, c5]);
+        game.go_to(0);
+        assert_eq!(game.next(), Some(e4));
+        assert_eq!(game.end(), c5);
+        assert_eq!(game.last_move(), None);
+        game.go_to(e5);
+        assert_eq!(game.active_line(), vec![e4, e5]);
+        assert!(game.position().board().piece_at(Square::E5).is_some());
+        game.go_to(e4);
+        assert!(game.play(Square::E7, Square::E5, None));
+        assert_eq!(game.current(), e5);
+        assert_eq!(game.children(e4).len(), 2);
     }
 
     #[test]

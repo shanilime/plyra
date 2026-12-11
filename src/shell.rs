@@ -6,7 +6,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::*;
 
-use crate::workspace::Workspace;
+use crate::{game::NodeId, workspace::Workspace};
 use shakmaty::{Role, Square};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -66,6 +66,16 @@ impl Shell {
 
     pub(crate) fn cancel_promotion(&mut self, cx: &mut Context<Self>) {
         self.workspace.cancel_promotion();
+        cx.notify();
+    }
+
+    pub(crate) fn go_to_move(&mut self, id: NodeId, cx: &mut Context<Self>) {
+        self.workspace.go_to(id);
+        cx.notify();
+    }
+
+    pub(crate) fn reset_game(&mut self, cx: &mut Context<Self>) {
+        self.workspace.reset();
         cx.notify();
     }
 

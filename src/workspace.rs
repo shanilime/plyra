@@ -7,7 +7,10 @@ use gpui_kit::component::{
 use gpui_kit::*;
 use shakmaty::{Bitboard, Color, Piece, Position, Role, Square};
 
-use crate::{game::Game, shell::Shell};
+use crate::{
+    game::{Game, NodeId},
+    shell::Shell,
+};
 
 fn piece_path(piece: Piece) -> &'static str {
     match (piece.color, piece.role) {
@@ -80,6 +83,18 @@ impl Workspace {
     }
 
     pub(crate) fn cancel_promotion(&mut self) {
+        self.pending_promotion = None;
+    }
+
+    pub(crate) fn go_to(&mut self, id: NodeId) {
+        self.game.go_to(id);
+        self.selected = None;
+        self.pending_promotion = None;
+    }
+
+    pub(crate) fn reset(&mut self) {
+        self.game = Game::default();
+        self.selected = None;
         self.pending_promotion = None;
     }
 
@@ -262,6 +277,131 @@ impl Workspace {
             .child(empty)
     }
 
+    fn notation(&self, cx: &Context<Shell>) -> Div {
+        let theme = cx.theme();
+        let current = self.game.current();
+        let mut moves = div()
+            .id("notation-scroll")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .p_2()
+            .gap_1();
+
+        if self.game.children(0).is_empty() {
+            moves = moves.child(
+                div()
+                    .p_3()
+                    .text_sm()
+                    .text_color(theme.muted_foreground)
+                    .child("No moves yet"),
+            );
+        }
+
+        let mut parent = 0;
+        for (ply, active) in self.game.active_line().into_iter().enumerate() {
+            let number = if ply % 2 == 0 {
+                format!("{}.", ply / 2 + 1)
+            } else {
+                format!("{}...", ply / 2 + 1)
+            };
+            let mut row = div()
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(
+                    div()
+                        .w(px(42.))
+                        .flex_shrink_0()
+                        .text_sm()
+                        .text_color(theme.muted_foreground)
+                        .child(number),
+                );
+            let mut choices = div().flex().flex_1().min_w_0().flex_wrap().gap_1();
+            for &id in self.game.children(parent) {
+                let san = self.game.san(id).expect("non-root move").to_string();
+                let mut chip = div()
+                    .id(ElementId::named_usize("notation-move", id))
+                    .px_2()
+                    .py_1()
+                    .rounded_md()
+                    .text_sm()
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |shell, _, _, cx| {
+                        shell.go_to_move(id, cx);
+                    }));
+                if id == current {
+                    chip = chip.bg(theme.primary).text_color(theme.primary_foreground);
+                } else if id == active {
+                    chip = chip.bg(theme.muted);
+                } else {
+                    chip = chip
+                        .border_1()
+                        .border_color(theme.border)
+                        .text_color(theme.muted_foreground);
+                }
+                choices = choices.child(chip.child(san));
+            }
+            row = row.child(choices);
+            moves = moves.child(row);
+            parent = active;
+        }
+
+        let controls = [
+            ("game-start", "|<", Some(0).filter(|&id| id != current)),
+            ("game-previous", "<", self.game.previous()),
+            ("game-next", ">", self.game.next()),
+            ("game-end", ">|", Some(self.game.end()).filter(|&id| id != current)),
+        ];
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .border_1()
+            .border_color(theme.border)
+            .rounded_md()
+            .overflow_hidden()
+            .child(
+                div()
+                    .h(px(36.))
+                    .flex_shrink_0()
+                    .flex()
+                    .items_center()
+                    .px_3()
+                    .bg(theme.muted)
+                    .border_b_1()
+                    .border_color(theme.border)
+                    .text_sm()
+                    .font_weight(FontWeight::MEDIUM)
+                    .child("Game notation"),
+            )
+            .child(moves)
+            .child(
+                div()
+                    .flex()
+                    .flex_shrink_0()
+                    .justify_center()
+                    .gap_1()
+                    .p_1()
+                    .border_t_1()
+                    .border_color(theme.border)
+                    .children(controls.map(|(key, label, target)| {
+                        Button::new(key)
+                            .ghost()
+                            .label(label)
+                            .disabled(target.is_none())
+                            .on_click(cx.listener(move |shell, _, _, cx| {
+                                if let Some(id) = target {
+                                    shell.go_to_move(id, cx);
+                                }
+                            }))
+                    })),
+            )
+    }
+
     pub(crate) fn render(&self, window: &Window, cx: &Context<Shell>) -> Div {
         let theme = cx.theme();
         let viewport = window.viewport_size();
@@ -312,12 +452,25 @@ impl Workspace {
                     .child("Standard chess"),
             )
             .child(
-                Button::new("flip-board")
-                    .ghost()
-                    .label("Flip board")
-                    .on_click(cx.listener(|shell, _, _, cx| {
-                        shell.flip_board(cx);
-                    })),
+                div()
+                    .flex()
+                    .gap_1()
+                    .child(
+                        Button::new("reset-game")
+                            .ghost()
+                            .label("New game")
+                            .on_click(cx.listener(|shell, _, _, cx| {
+                                shell.reset_game(cx);
+                            })),
+                    )
+                    .child(
+                        Button::new("flip-board")
+                            .ghost()
+                            .label("Flip board")
+                            .on_click(cx.listener(|shell, _, _, cx| {
+                                shell.flip_board(cx);
+                            })),
+                    ),
             );
 
         let board_area = div()
@@ -351,7 +504,7 @@ impl Workspace {
             panels = panels.child(Self::promotion_panel(cx));
         }
         let panels = panels
-            .child(Self::panel("Game notation", "No moves yet", cx))
+            .child(self.notation(cx))
             .child(Self::panel("Engine analysis", "No engine connected", cx));
 
         div()
