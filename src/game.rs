@@ -33,26 +33,29 @@ impl Game {
     }
 
     pub(crate) fn needs_promotion(&self, from: Square, to: Square) -> bool {
-        UciMove::Normal {
-            from,
-            to,
-            promotion: Some(Role::Queen),
-        }
-        .to_move(&self.position)
-        .is_ok()
+        self.find_move(from, to, Some(Role::Queen)).is_some()
     }
 
-    pub(crate) fn play(&mut self, from: Square, to: Square, promotion: Option<Role>) -> bool {
-        let Ok(m) = (UciMove::Normal {
+    fn find_move(&self, from: Square, to: Square, promotion: Option<Role>) -> Option<shakmaty::Move> {
+        let input = UciMove::Normal {
             from,
             to,
             promotion,
-        })
-        .to_move(&self.position) else {
+        };
+        // Match the exact legal move, including its promotion role. Some UCI
+        // conversions accept an irrelevant promotion suffix on special moves.
+        self.position
+            .legal_moves()
+            .into_iter()
+            .find(|&m| UciMove::from_standard(m) == input)
+    }
+
+    pub(crate) fn play(&mut self, from: Square, to: Square, promotion: Option<Role>) -> bool {
+        let Some(m) = self.find_move(from, to, promotion) else {
             return false;
         };
 
-        // UCI conversion validated the move against the current position.
+        // The move was selected from Shakmaty's legal move list.
         self.position.play_unchecked(m);
         self.last_move = Some((from, to));
         true
@@ -83,6 +86,8 @@ mod tests {
         assert!(!game.legal_targets(Square::E2).contains(Square::E5));
         assert!(!game.play(Square::E7, Square::E5, None));
         assert!(!game.play(Square::E2, Square::E5, None));
+        assert!(!game.needs_promotion(Square::E2, Square::E4));
+        assert!(!game.play(Square::E2, Square::E4, Some(Role::Queen)));
         assert!(game.play(Square::E2, Square::E4, None));
         assert_eq!(game.position().turn(), Color::Black);
         assert_eq!(game.last_move(), Some((Square::E2, Square::E4)));
@@ -101,18 +106,32 @@ mod tests {
             (Square::A7, Square::A6),
             (Square::E4, Square::E5),
             (Square::D7, Square::D5),
-            (Square::E5, Square::D6),
         ] {
             assert!(game.play(from, to, None));
         }
+        assert!(game.legal_targets(Square::E5).contains(Square::D6));
+        assert!(!game.needs_promotion(Square::E5, Square::D6));
+        assert!(!game.play(Square::E5, Square::D6, Some(Role::Queen)));
+        assert!(game.play(Square::E5, Square::D6, None));
         assert!(game.position().board().piece_at(Square::D5).is_none());
         assert!(game.position().board().piece_at(Square::D6).is_some());
+    }
+
+    #[test]
+    fn black_en_passant_is_not_promotion() {
+        let mut game = game_at("4k3/8/8/8/3pP3/8/8/4K3 b - e3 0 1");
+        assert!(!game.needs_promotion(Square::D4, Square::E3));
+        assert!(!game.play(Square::D4, Square::E3, Some(Role::Queen)));
+        assert!(game.play(Square::D4, Square::E3, None));
+        assert!(game.position().board().piece_at(Square::E4).is_none());
     }
 
     #[test]
     fn castling_uses_the_kings_destination() {
         let mut game = game_at("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1");
         assert!(game.legal_targets(Square::E1).contains(Square::G1));
+        assert!(!game.needs_promotion(Square::E1, Square::G1));
+        assert!(!game.play(Square::E1, Square::G1, Some(Role::Queen)));
         assert!(game.play(Square::E1, Square::G1, None));
         let board = game.position().board();
         assert_eq!(board.piece_at(Square::G1).unwrap().role, Role::King);
