@@ -48,8 +48,7 @@ impl Game {
             to,
             promotion,
         })
-        .to_move(&self.position)
-        else {
+        .to_move(&self.position) else {
             return false;
         };
 

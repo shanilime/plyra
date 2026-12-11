@@ -130,7 +130,8 @@ impl Workspace {
                     }));
 
                 if let Some(piece) = piece {
-                    cell = cell.child(img(SharedString::from(piece_path(piece))).size(square * 0.92));
+                    cell =
+                        cell.child(img(SharedString::from(piece_path(piece))).size(square * 0.92));
                 }
                 if is_target {
                     let marker = if piece.is_some() {
@@ -177,11 +178,11 @@ impl Workspace {
                         ("promote-knight", "N", Role::Knight),
                     ]
                     .map(|(id, label, role)| {
-                        Button::new(id)
-                            .label(label)
-                            .on_click(cx.listener(move |shell, _, _, cx| {
+                        Button::new(id).label(label).on_click(cx.listener(
+                            move |shell, _, _, cx| {
                                 shell.promote(role, cx);
-                            }))
+                            },
+                        ))
                     }),
                 ),
             )
@@ -299,12 +300,7 @@ impl Workspace {
                     }),
             );
 
-        let mut panels = div()
-            .w(px(292.))
-            .flex_shrink_0()
-            .flex()
-            .flex_col()
-            .gap_3();
+        let mut panels = div().w(px(292.)).flex_shrink_0().flex().flex_col().gap_3();
         if self.pending_promotion.is_some() {
             panels = panels.child(Self::promotion_panel(cx));
         }
