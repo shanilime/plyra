@@ -1,0 +1,22 @@
+name: Diagnose Shakmaty lockfile
+
+on:
+  push:
+    branches: [diagnostics/shakmaty-lock]
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Rust toolchain
+        run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Resolve workspace dependencies
+        run: |
+          cargo update --workspace
+          git diff -- Cargo.lock
+      - name: Confirm locked resolution
+        run: cargo metadata --locked --format-version 1 > /dev/null
