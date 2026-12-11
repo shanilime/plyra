@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use gpui_kit::component::{
-    ActiveTheme, Icon, IconName, Theme, ThemeMode,
+    ActiveTheme, Icon, IconName, Sizable, Theme, ThemeMode,
     button::{Button, ButtonVariants},
 };
 use gpui_kit::*;
