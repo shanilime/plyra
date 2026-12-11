@@ -44,6 +44,7 @@ pub(crate) struct Workspace {
     game: Game,
     selected: Option<Square>,
     pending_promotion: Option<(Square, Square)>,
+    notation_scroll: ScrollHandle,
 }
 
 impl Workspace {
@@ -53,6 +54,7 @@ impl Workspace {
             game: Game::default(),
             selected: None,
             pending_promotion: None,
+            notation_scroll: ScrollHandle::new(),
         }
     }
 
@@ -70,6 +72,7 @@ impl Workspace {
                 self.pending_promotion = Some((from, square));
             } else if self.game.play(from, square, None) {
                 self.selected = None;
+                self.reveal_current_move();
             }
         }
     }
@@ -80,6 +83,7 @@ impl Workspace {
         {
             self.pending_promotion = None;
             self.selected = None;
+            self.reveal_current_move();
         }
     }
 
@@ -91,6 +95,12 @@ impl Workspace {
         self.game.go_to(id);
         self.selected = None;
         self.pending_promotion = None;
+        self.reveal_current_move();
+    }
+
+    fn reveal_current_move(&self) {
+        let row = self.game.current_ply().saturating_sub(1) / 2;
+        self.notation_scroll.scroll_to_item(row);
     }
 
     pub(crate) fn has_moves(&self) -> bool {
@@ -387,6 +397,7 @@ impl Workspace {
         let current = self.game.current();
         let mut moves = div()
             .id("notation-scroll")
+            .track_scroll(&self.notation_scroll)
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
@@ -656,8 +667,28 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::display_square;
+    use super::{Workspace, display_square};
     use shakmaty::Square;
+
+    #[test]
+    fn history_shortcuts_restore_the_expected_positions() {
+        let mut workspace = Workspace::new();
+        workspace.click_square(Square::E2);
+        workspace.click_square(Square::E4);
+        workspace.click_square(Square::E7);
+        workspace.click_square(Square::E5);
+        assert_eq!(workspace.game.current_ply(), 2);
+
+        assert!(workspace.history_key("left"));
+        assert_eq!(workspace.game.current_ply(), 1);
+        assert!(workspace.history_key("home"));
+        assert_eq!(workspace.game.current_ply(), 0);
+        assert!(workspace.history_key("right"));
+        assert_eq!(workspace.game.current_ply(), 1);
+        assert!(workspace.history_key("end"));
+        assert_eq!(workspace.game.current_ply(), 2);
+        assert!(!workspace.history_key("a"));
+    }
 
     #[test]
     fn display_orientation_matches_chess_coordinates() {

@@ -50,6 +50,16 @@ impl Game {
         self.current
     }
 
+    pub(crate) fn current_ply(&self) -> usize {
+        let mut ply = 0;
+        let mut id = self.current;
+        while let Some(parent) = self.nodes[id].parent {
+            ply += 1;
+            id = parent;
+        }
+        ply
+    }
+
     pub(crate) fn last_move(&self) -> Option<(Square, Square)> {
         match self.nodes[self.current].played? {
             UciMove::Normal { from, to, .. } => Some((from, to)),
