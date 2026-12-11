@@ -240,7 +240,12 @@ impl Game {
         !self.nodes[0].children.is_empty()
             || !self.tags.is_empty()
             || !self.nodes[0].annotations.is_empty()
-            || self.root_position() != &Chess::default()
+            || self.has_custom_root()
+    }
+
+    fn has_custom_root(&self) -> bool {
+        Fen::from_position(self.root_position(), EnPassantMode::Always)
+            != Fen::from_position(&Chess::default(), EnPassantMode::Always)
     }
 
     pub(crate) fn comment(&self) -> String {
@@ -248,10 +253,14 @@ impl Game {
         node.before
             .iter()
             .map(String::as_str)
-            .chain(node.annotations.iter().filter_map(|annotation| match annotation {
-                Annotation::Comment(text) => Some(text.as_str()),
-                Annotation::Nag(_) => None,
-            }))
+            .chain(
+                node.annotations
+                    .iter()
+                    .filter_map(|annotation| match annotation {
+                        Annotation::Comment(text) => Some(text.as_str()),
+                        Annotation::Nag(_) => None,
+                    }),
+            )
             .collect::<Vec<_>>()
             .join("\n")
     }

@@ -187,7 +187,9 @@ impl Shell {
         self.message = "Importing PGN";
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let result = cx.background_spawn(async move { Game::from_pgn(&text) }).await;
+            let result = cx
+                .background_spawn(async move { Game::from_pgn(&text) })
+                .await;
             let _ = this.update(cx, |shell, cx| {
                 shell.message = match result {
                     Ok(game) => {

@@ -52,7 +52,10 @@ impl Visitor for Importer {
 
     fn begin_movetext(&mut self, tags: Tags) -> ControlFlow<Self::Output, ImportState> {
         if tags.get("Variant").is_some_and(|variant| {
-            !matches!(variant.to_ascii_lowercase().as_str(), "standard" | "chess" | "normal")
+            !matches!(
+                variant.to_ascii_lowercase().as_str(),
+                "standard" | "chess" | "normal"
+            )
         }) {
             return ControlFlow::Break(Err("Only standard chess is supported"));
         }
@@ -77,11 +80,7 @@ impl Visitor for Importer {
         })
     }
 
-    fn san(
-        &mut self,
-        state: &mut ImportState,
-        san: SanPlus,
-    ) -> ControlFlow<Self::Output> {
+    fn san(&mut self, state: &mut ImportState, san: SanPlus) -> ControlFlow<Self::Output> {
         if state.moves >= MAX_NODES {
             return ControlFlow::Break(Err("PGN exceeds the analysis move limit"));
         }
@@ -125,10 +124,7 @@ impl Visitor for Importer {
         ControlFlow::Continue(())
     }
 
-    fn begin_variation(
-        &mut self,
-        state: &mut ImportState,
-    ) -> ControlFlow<Self::Output, Skip> {
+    fn begin_variation(&mut self, state: &mut ImportState) -> ControlFlow<Self::Output, Skip> {
         if state.before_move || state.variations.len() >= MAX_VARIATION_DEPTH {
             return ControlFlow::Break(Err("Invalid or excessively nested PGN variation"));
         }
@@ -168,7 +164,11 @@ impl Visitor for Importer {
             return Err("No PGN game found");
         }
         let result = state.outcome.or_else(|| {
-            state.game.tags.get("Result").and_then(|value| value.parse().ok())
+            state
+                .game
+                .tags
+                .get("Result")
+                .and_then(|value| value.parse().ok())
         });
         state.game.imported_result = result.map(|outcome| (state.game.current(), outcome));
         state.game.go_to(0);
@@ -183,7 +183,10 @@ enum ExportEvent {
 }
 
 fn write_tag(output: &mut String, name: &str, value: &str) {
-    let escaped = value.replace('\\', "\\\\").replace('"', "\\\"").replace(['\r', '\n'], " ");
+    let escaped = value
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace(['\r', '\n'], " ");
     let _ = writeln!(output, "[{name} \"{escaped}\"]");
 }
 
@@ -230,7 +233,10 @@ impl Game {
         let result = self
             .imported_result
             .filter(|&(id, _)| id == end)
-            .map_or_else(|| self.nodes[end].position.outcome(), |(_, outcome)| outcome);
+            .map_or_else(
+                || self.nodes[end].position.outcome(),
+                |(_, outcome)| outcome,
+            );
         let mut output = String::new();
         const STANDARD_TAGS: [(&str, &str); 7] = [
             ("Event", "?"),
@@ -249,7 +255,7 @@ impl Game {
             };
             write_tag(&mut output, name, value);
         }
-        if self.root_position() != &shakmaty::Chess::default() {
+        if self.has_custom_root() {
             let fen = Fen::from_position(self.root_position(), EnPassantMode::Always);
             write_tag(&mut output, "SetUp", "1");
             write_tag(&mut output, "FEN", &fen.to_string());
@@ -286,7 +292,11 @@ impl Game {
                 ExportEvent::Move(id) => {
                     let node = &self.nodes[id];
                     let parent = &self.nodes[node.parent.expect("non-root move")].position;
-                    let dots = if parent.turn() == Color::White { "." } else { "..." };
+                    let dots = if parent.turn() == Color::White {
+                        "."
+                    } else {
+                        "..."
+                    };
                     let _ = write!(output, "{}{dots} ", parent.fullmoves());
                     for comment in &node.before {
                         write_comment(&mut output, comment);
@@ -340,6 +350,14 @@ mod tests {
         let mut restored = Game::from_pgn(&exported).unwrap();
         restored.go_to(restored.end());
         assert!(restored.position().board().piece_at(Square::E1).is_some());
+    }
+
+    #[test]
+    fn starting_board_with_custom_move_counters_is_preserved() {
+        let fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 8 12";
+        let game = Game::from_fen(fen).unwrap();
+        assert!(game.has_content());
+        assert_eq!(Game::from_pgn(&game.to_pgn()).unwrap().fen(), fen);
     }
 
     #[test]
