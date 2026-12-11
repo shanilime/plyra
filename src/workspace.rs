@@ -586,36 +586,42 @@ impl Workspace {
             );
 
         // Keep board controls and status next to the board at every window size.
-        let board_column = div().flex_1().min_w_0().flex().items_center().justify_center().child(
-            div()
-                .w(side)
-                .flex()
-                .flex_col()
-                .gap_2()
-                .child(toolbar)
-                .child(self.board(side, checkmate, cx))
-                .child(
-                    div()
-                        .h(px(28.))
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .text_sm()
-                        .text_color(status_color)
-                        .child(
-                            div()
-                                .size(px(12.))
-                                .rounded_sm()
-                                .border_1()
-                                .border_color(colors.muted)
-                                .bg(match position.turn() {
-                                    Color::White => rgb(0xf1f1f1),
-                                    Color::Black => rgb(0x333333),
-                                }),
-                        )
-                        .child(status),
-                ),
-        );
+        let board_column = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                div()
+                    .w(side)
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(toolbar)
+                    .child(self.board(side, checkmate, cx))
+                    .child(
+                        div()
+                            .h(px(28.))
+                            .flex()
+                            .items_center()
+                            .gap_2()
+                            .text_sm()
+                            .text_color(status_color)
+                            .child(
+                                div()
+                                    .size(px(12.))
+                                    .rounded_sm()
+                                    .border_1()
+                                    .border_color(colors.muted)
+                                    .bg(match position.turn() {
+                                        Color::White => rgb(0xf1f1f1),
+                                        Color::Black => rgb(0x333333),
+                                    }),
+                            )
+                            .child(status),
+                    ),
+            );
 
         let mut panels = div()
             .w(panel_width)
