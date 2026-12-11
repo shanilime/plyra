@@ -31,9 +31,9 @@ Linux. To inspect the driver in the development shell, run
 On Windows, install Rustup, the Visual Studio C++ build tools with a Windows
 SDK, and CMake; then run `cargo run` with the MSVC Rust toolchain.
 
-The first build resolves dependencies and can be lengthy. Cargo.lock and
-flake.lock are to be committed after successful initial resolution; until
-then, the complete dependency graph is not yet locked.
+The first build downloads and compiles dependencies and can be lengthy.
+Both Cargo.lock and flake.lock are committed. Update them deliberately and
+verify the resulting build before committing dependency upgrades.
 
 The prototype should display a Plyra window and its Test input button should
 print a message in the terminal.
