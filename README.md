@@ -52,4 +52,8 @@ See [roadmap](docs/ROADMAP.md) and [development guidelines](AGENTS.md).
 
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE).
+Plyra source code: GPL-3.0-or-later. See [LICENSE](LICENSE).
+
+The bundled Staunty chess pieces are by sadsnake1 and are licensed separately
+under CC BY-NC-SA 4.0. See [artwork attribution](assets/pieces/staunty/NOTICE.md).
+The artwork has noncommercial-use restrictions; the source code does not.

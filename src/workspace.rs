@@ -10,14 +10,14 @@ use crate::shell::Shell;
 
 // A static starting-position preview, not a chess rules implementation.
 const START: [[&str; 8]; 8] = [
-    ["♜", "♞", "♝", "♛", "♚", "♝", "♞", "♜"],
-    ["♟"; 8],
+    ["bR", "bN", "bB", "bQ", "bK", "bB", "bN", "bR"],
+    ["bP"; 8],
     [""; 8],
     [""; 8],
     [""; 8],
     [""; 8],
-    ["♙"; 8],
-    ["♖", "♘", "♗", "♕", "♔", "♗", "♘", "♖"],
+    ["wP"; 8],
+    ["wR", "wN", "wB", "wQ", "wK", "wB", "wN", "wR"],
 ];
 
 pub(crate) struct Workspace {
@@ -54,11 +54,14 @@ impl Workspace {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .bg(color)
-                    .text_color(rgb(0x202820))
-                    .text_size(square * 0.72)
-                    .child(START[rank][file]);
-                line = line.child(cell);
+                    .bg(color);
+                let piece = START[rank][file];
+                if piece.is_empty() {
+                    line = line.child(cell);
+                } else {
+                    let path = SharedString::from(format!("pieces/staunty/{piece}.svg"));
+                    line = line.child(cell.child(img(path).size_full()));
+                }
             }
 
             board = board.child(line);

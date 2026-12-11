@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+mod app_assets;
 mod shell;
 mod workspace;
 
+use app_assets::AppAssets;
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::*;
 use shell::Shell;
 
 fn main() {
-    application().with_assets(assets::Assets).run(|cx| {
+    application().with_assets(AppAssets).run(|cx| {
         init(cx);
         Theme::change(ThemeMode::Dark, None, cx);
 
