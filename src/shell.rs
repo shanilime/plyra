@@ -102,9 +102,7 @@ impl AnalysisTabs {
         self.tabs.remove(index);
         if self.tabs.is_empty() {
             self.open();
-        } else if index < self.active {
-            self.active -= 1;
-        } else if self.active == self.tabs.len() {
+        } else if index < self.active || self.active == self.tabs.len() {
             self.active -= 1;
         }
     }
