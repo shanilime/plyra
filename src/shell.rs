@@ -11,7 +11,7 @@ use crate::{
     palette::{FOOTER_HEIGHT, Palette, RAIL_WIDTH, TAB_HEIGHT, WORKSPACE_PADDING},
     workspace::Workspace,
 };
-use shakmaty::{Role, Square};
+use shakmaty::Square;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
@@ -132,16 +132,6 @@ impl Shell {
 
     pub(crate) fn click_square(&mut self, square: Square, cx: &mut Context<Self>) {
         self.analysis.current_mut().click_square(square);
-        cx.notify();
-    }
-
-    pub(crate) fn promote(&mut self, role: Role, cx: &mut Context<Self>) {
-        self.analysis.current_mut().promote(role);
-        cx.notify();
-    }
-
-    pub(crate) fn cancel_promotion(&mut self, cx: &mut Context<Self>) {
-        self.analysis.current_mut().cancel_promotion();
         cx.notify();
     }
 
