@@ -87,10 +87,16 @@ impl Workspace {
         self.flipped = !self.flipped;
     }
 
-    fn board(&self, side: Pixels, cx: &Context<Shell>) -> Div {
+    fn board(&self, side: Pixels, checkmate: bool, cx: &Context<Shell>) -> Div {
         let square = side / 8.0;
         let mut board = div().size(side).flex().flex_col().flex_shrink_0();
         let position = self.game.position();
+        let checkers = position.checkers();
+        let checked_king = if checkers.is_empty() {
+            Bitboard::EMPTY
+        } else {
+            position.our(Role::King)
+        };
         let targets = self
             .selected
             .map_or(Bitboard::EMPTY, |from| self.game.legal_targets(from));
@@ -105,7 +111,12 @@ impl Workspace {
                     .game
                     .last_move()
                     .is_some_and(|(from, to)| sq == from || sq == to);
-                let color = if self.selected == Some(sq) {
+                let king_in_check = checked_king.contains(sq);
+                let color = if king_in_check {
+                    rgb(0xc84444)
+                } else if checkers.contains(sq) {
+                    rgb(0xd86a61)
+                } else if self.selected == Some(sq) {
                     rgb(0xe4c75b)
                 } else if is_last {
                     rgb(0xb7bd67)
@@ -149,6 +160,24 @@ impl Workspace {
                             .bg(rgb(0x506a57))
                     };
                     cell = cell.child(marker);
+                }
+                if checkmate && king_in_check {
+                    cell = cell.child(
+                        div()
+                            .absolute()
+                            .top(px(3.))
+                            .right(px(3.))
+                            .size(square * 0.30)
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_full()
+                            .bg(rgb(0x812d32))
+                            .text_color(rgb(0xffffff))
+                            .font_weight(FontWeight::BOLD)
+                            .text_size(square * 0.23)
+                            .child("#"),
+                    );
                 }
                 line = line.child(cell);
             }
@@ -249,6 +278,26 @@ impl Workspace {
             available_height
         };
         let side = side.max(px(0.));
+        let position = self.game.position();
+        let checkmate = position.is_checkmate();
+        let in_check = position.is_check();
+        let status = match (checkmate, in_check, position.turn()) {
+            (true, _, Color::White) => "Checkmate # · Black wins",
+            (true, _, Color::Black) => "Checkmate # · White wins",
+            (false, true, Color::White) => "Check + · White to move",
+            (false, true, Color::Black) => "Check + · Black to move",
+            (false, false, Color::White) => "White to move",
+            (false, false, Color::Black) => "Black to move",
+        };
+        let status_color = if in_check {
+            if theme.is_dark() {
+                rgb(0xff9a91).into()
+            } else {
+                rgb(0xa32d36).into()
+            }
+        } else {
+            theme.muted_foreground
+        };
 
         let toolbar = div()
             .flex()
@@ -278,7 +327,7 @@ impl Workspace {
             .items_center()
             .justify_center()
             .overflow_hidden()
-            .child(self.board(side, cx));
+            .child(self.board(side, checkmate, cx));
 
         let board_column = div()
             .flex_1()
@@ -293,11 +342,8 @@ impl Workspace {
                     .h(px(20.))
                     .flex_shrink_0()
                     .text_sm()
-                    .text_color(theme.muted_foreground)
-                    .child(match self.game.position().turn() {
-                        Color::White => "White to move",
-                        Color::Black => "Black to move",
-                    }),
+                    .text_color(status_color)
+                    .child(status),
             );
 
         let mut panels = div().w(px(292.)).flex_shrink_0().flex().flex_col().gap_3();
@@ -319,7 +365,8 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::display_square;
+    use shakmaty::Square;
 
     #[test]
     fn display_orientation_matches_chess_coordinates() {

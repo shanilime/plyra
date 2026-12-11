@@ -152,6 +152,37 @@ mod tests {
     }
 
     #[test]
+    fn double_check_identifies_both_attackers_and_clears_after_escape() {
+        let mut game = game_at("k3r3/8/8/8/1b6/8/8/4K3 w - - 0 1");
+        let checkers = game.position().checkers();
+        assert_eq!(checkers.count(), 2);
+        assert!(checkers.contains(Square::E8));
+        assert!(checkers.contains(Square::B4));
+        assert!(game.position().our(Role::King).contains(Square::E1));
+        assert!(!game.position().is_checkmate());
+        assert!(game.play(Square::E1, Square::F1, None));
+        assert!(game.position().checkers().is_empty());
+    }
+
+    #[test]
+    fn fools_mate_identifies_the_attacker_and_winner() {
+        let mut game = Game::default();
+        for (from, to) in [
+            (Square::F2, Square::F3),
+            (Square::E7, Square::E5),
+            (Square::G2, Square::G4),
+            (Square::D8, Square::H4),
+        ] {
+            assert!(game.play(from, to, None));
+        }
+        assert!(game.position().is_checkmate());
+        assert_eq!(game.position().turn(), Color::White);
+        assert!(game.position().checkers().contains(Square::H4));
+        assert!(game.position().our(Role::King).contains(Square::E1));
+        assert!(game.position().legal_moves().is_empty());
+    }
+
+    #[test]
     fn a_move_cannot_expose_its_own_king() {
         let mut game = game_at("k3r3/8/8/8/8/8/4R3/4K3 w - - 0 1");
         assert!(!game.legal_targets(Square::E2).contains(Square::D2));
