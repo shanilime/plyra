@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 use gpui_kit::component::{
-    ActiveTheme,
+    ActiveTheme, Disableable,
     button::{Button, ButtonVariants},
 };
 use gpui_kit::*;
@@ -302,7 +302,7 @@ impl Workspace {
 
         let mut parent = 0;
         for (ply, active) in self.game.active_line().into_iter().enumerate() {
-            let number = if ply % 2 == 0 {
+            let number = if ply.is_multiple_of(2) {
                 format!("{}.", ply / 2 + 1)
             } else {
                 format!("{}...", ply / 2 + 1)
