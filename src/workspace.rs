@@ -322,6 +322,44 @@ impl Workspace {
             .child(empty)
     }
 
+    fn move_column(&self, parent: NodeId, active: NodeId, cx: &Context<Shell>) -> Div {
+        let theme = cx.theme();
+        let mut column = div().flex_1().min_w_0().flex().flex_col().gap_1();
+        // Keep the active continuation at the top; other children remain selectable.
+        for id in std::iter::once(active)
+            .chain(self.game.children(parent).iter().copied().filter(|&id| id != active))
+        {
+            let san = self.game.san(id).expect("non-root move").to_string();
+            let mut chip = div()
+                .id(ElementId::named_usize("notation-move", id))
+                .px_2()
+                .py_1()
+                .rounded_sm()
+                .text_sm()
+                .cursor_pointer()
+                .on_click(cx.listener(move |shell, _, _, cx| {
+                    shell.go_to_move(id, cx);
+                }));
+            if id == self.game.current() {
+                chip = chip
+                    .bg(theme.primary)
+                    .text_color(theme.primary_foreground)
+                    .font_weight(FontWeight::SEMIBOLD);
+            } else if id == active {
+                chip = chip
+                    .font_weight(FontWeight::MEDIUM)
+                    .hover(|style| style.bg(theme.border));
+            } else {
+                chip = chip
+                    .text_color(theme.muted_foreground)
+                    .hover(|style| style.bg(theme.border));
+            }
+            let label = if id == active { san } else { format!("↳ {san}") };
+            column = column.child(chip.child(label));
+        }
+        column
+    }
+
     fn notation(&self, cx: &Context<Shell>) -> Div {
         let theme = cx.theme();
         let current = self.game.current();
@@ -345,58 +383,44 @@ impl Workspace {
             );
         }
 
-        let mut parent = 0;
-        for (ply, active) in self.game.active_line().into_iter().enumerate() {
-            let number = if ply.is_multiple_of(2) {
-                format!("{}.", ply / 2 + 1)
-            } else {
-                format!("{}...", ply / 2 + 1)
-            };
-            let mut row = div().flex().items_center().gap_1().child(
-                div()
-                    .w(px(42.))
-                    .flex_shrink_0()
-                    .text_sm()
-                    .text_color(theme.muted_foreground)
-                    .child(number),
-            );
-            let mut choices = div().flex().flex_1().min_w_0().flex_wrap().gap_1();
-            for &id in self.game.children(parent) {
-                let san = self.game.san(id).expect("non-root move").to_string();
-                let mut chip = div()
-                    .id(ElementId::named_usize("notation-move", id))
-                    .px_2()
-                    .py_1()
-                    .rounded_md()
-                    .text_sm()
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |shell, _, _, cx| {
-                        shell.go_to_move(id, cx);
-                    }));
-                if id == current {
-                    chip = chip.bg(theme.primary).text_color(theme.primary_foreground);
-                } else if id == active {
-                    chip = chip.bg(theme.muted);
-                } else {
-                    chip = chip
-                        .border_1()
-                        .border_color(theme.border)
-                        .text_color(theme.muted_foreground);
-                }
-                choices = choices.child(chip.child(san));
+        let line = self.game.active_line();
+        for (turn, pair) in line.chunks(2).enumerate() {
+            let parent = if turn == 0 { 0 } else { line[turn * 2 - 1] };
+            let mut row = div()
+                .flex()
+                .flex_shrink_0()
+                .items_start()
+                .py_1()
+                .gap_1()
+                .child(
+                    div()
+                        .w(px(32.))
+                        .flex_shrink_0()
+                        .py_1()
+                        .text_sm()
+                        .text_color(theme.muted_foreground)
+                        .child(format!("{}.", turn + 1)),
+                );
+            if turn.is_multiple_of(2) {
+                row = row.bg(theme.muted);
             }
-            row = row.child(choices);
+            row = row
+                .child(self.move_column(parent, pair[0], cx))
+                .child(if let Some(&black) = pair.get(1) {
+                    self.move_column(pair[0], black, cx)
+                } else {
+                    div().flex_1().min_w_0()
+                });
             moves = moves.child(row);
-            parent = active;
         }
 
         let controls = [
-            ("game-start", "|<", Some(0).filter(|&id| id != current)),
-            ("game-previous", "<", self.game.previous()),
-            ("game-next", ">", self.game.next()),
+            ("game-start", "⏮", Some(0).filter(|&id| id != current)),
+            ("game-previous", "‹", self.game.previous()),
+            ("game-next", "›", self.game.next()),
             (
                 "game-end",
-                ">|",
+                "⏭",
                 Some(self.game.end()).filter(|&id| id != current),
             ),
         ];
@@ -422,6 +446,21 @@ impl Workspace {
                     .text_sm()
                     .font_weight(FontWeight::MEDIUM)
                     .child("Game notation"),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_shrink_0()
+                    .px_2()
+                    .py_1()
+                    .gap_1()
+                    .border_b_1()
+                    .border_color(theme.border)
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(div().w(px(32.)).flex_shrink_0().child("#"))
+                    .child(div().flex_1().child("White"))
+                    .child(div().flex_1().child("Black")),
             )
             .child(moves)
             .child(
@@ -451,7 +490,8 @@ impl Workspace {
         let theme = cx.theme();
         let viewport = window.viewport_size();
         // Sidebar, analysis panels, workspace padding and column gap.
-        let available_width = viewport.width - px(144. + 292. + 24. + 12.);
+        let panel_width = (viewport.width * 0.34).max(px(264.)).min(px(440.));
+        let available_width = viewport.width - px(144. + 24. + 12.) - panel_width;
         // Shell header/footer, workspace padding, toolbar, two gaps and status.
         let available_height = viewport.height - px(48. + 28. + 24. + 36. + 16. + 20.);
         // Leave four pixels of breathing room on every side of the board.
@@ -551,15 +591,22 @@ impl Workspace {
                     .child(status),
             );
 
-        let mut panels = div().w(px(292.)).flex_shrink_0().flex().flex_col().gap_3();
+        let mut panels = div()
+            .w(panel_width)
+            .flex_shrink_0()
+            .flex()
+            .flex_col()
+            .gap_2();
         if self.pending_promotion.is_some() {
             panels = panels.child(Self::promotion_panel(position.turn(), cx));
         }
-        let panels = panels.child(self.notation(cx)).child(Self::panel(
-            "Engine analysis",
-            "No engine connected",
-            cx,
-        ));
+        let panels = panels.child(self.notation(cx)).child(
+            div().h(px(124.)).flex_shrink_0().flex().flex_col().child(Self::panel(
+                "Engine analysis",
+                "No engine connected",
+                cx,
+            )),
+        );
 
         div()
             .size_full()
